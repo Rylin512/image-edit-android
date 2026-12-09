@@ -328,6 +328,7 @@ class GpuPipeline:
             fmt.setRenderableType(QSurfaceFormat.RenderableType.OpenGLES)
             fmt.setVersion(3, 0)
         else:
+            fmt.setRenderableType(QSurfaceFormat.RenderableType.OpenGL)
             fmt.setVersion(3, 3)
             # The compatibility profile keeps a default VAO, so a full-screen
             # triangle needs no vertex buffer of its own.
