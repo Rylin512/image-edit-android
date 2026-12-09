@@ -21,7 +21,7 @@ from __future__ import annotations
 import logging
 
 import numpy as np
-from PySide6.QtCore import QRect
+from PySide6.QtCore import QByteArray, QRect
 from PySide6.QtGui import (
     QGuiApplication,
     QImage,
@@ -274,6 +274,12 @@ class GpuPipeline:
             "GL_EXT_color_buffer_float"
         )
         self._deep_supported = backend != GLES_BACKEND or self._supports_float_targets()
+        logger.info(
+            "GPU pipeline ready: backend=%s deep=%s float_read=%s",
+            backend,
+            self._deep_supported,
+            self._read_float32,
+        )
 
     # -- lifecycle -------------------------------------------------------
     @classmethod
@@ -296,14 +302,20 @@ class GpuPipeline:
             if not context.create():
                 return None
             actual = context.format()
+            actual_backend = GLES_BACKEND if context.isOpenGLES() else GL_BACKEND
             if backend == GLES_BACKEND:
-                if actual.renderableType() != QSurfaceFormat.RenderableType.OpenGLES:
+                if actual_backend != GLES_BACKEND:
                     return None
                 if (actual.majorVersion(), actual.minorVersion()) < (3, 0):
                     return None
             if not context.makeCurrent(surface):
                 return None
-            return cls(surface, context, QOpenGLFunctions(context), backend=backend)
+            return cls(
+                surface,
+                context,
+                QOpenGLFunctions(context),
+                backend=actual_backend,
+            )
         except Exception:  # pragma: no cover - driver specific
             logger.exception("Could not create the GPU pipeline")
             return None
@@ -339,10 +351,13 @@ class GpuPipeline:
         )
 
     def _has_extension(self, name: str) -> bool:
-        try:
-            return bool(self._context.hasExtension(name.encode("ascii")))
-        except Exception:  # pragma: no cover - binding specific
-            return False
+        encoded = name.encode("ascii")
+        for value in (encoded, QByteArray(encoded)):
+            try:
+                return bool(self._context.hasExtension(value))
+            except TypeError:  # binding differences between PySide6 builds
+                continue
+        return False
 
     # -- operations ------------------------------------------------------
     def adjust_colors(
@@ -626,8 +641,9 @@ class GpuPipeline:
         pixel_type: int,
         raw: np.ndarray,
     ) -> None:
-        while self._functions.glGetError() != 0:
-            pass  # drain stale errors so the read can be checked
+        for _ in range(8):  # drain stale errors so the read can be checked
+            if self._functions.glGetError() == 0:
+                break
         last_error: Exception | None = None
         for target in (raw.data, raw, int(raw.ctypes.data)):
             try:
