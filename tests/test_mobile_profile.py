@@ -27,8 +27,10 @@ def test_profile_environment_override(monkeypatch) -> None:
 def test_android_profile_uses_the_gles_backend() -> None:
     assert ANDROID_PROFILE.gpu_backend == "gles"
     assert ANDROID_PROFILE.allow_gpu
+    assert ANDROID_PROFILE.is_android
     assert DESKTOP_PROFILE.gpu_backend == "gl"
     assert DESKTOP_PROFILE.allow_gpu
+    assert not DESKTOP_PROFILE.is_android
 
 
 @pytest.fixture()

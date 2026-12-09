@@ -18,8 +18,8 @@ the shared code gets its mobile profile:
   framebuffers (requires `EXT_color_buffer_float` or the half-float variant), and
   the canvas viewport uses Qt's GLES context
 
-Touch gestures, hit-target sizing, Android file access (SAF) and optional
-feature degradation are the next phases.
+Touch gestures, hit-target sizing and optional feature degradation are the next
+phases. File access is implemented (see below).
 
 ## How the APK is built
 
@@ -32,9 +32,35 @@ Requirements pinned by the tool:
 - Android NDK `28.2.13676358` (r28c) and SDK platform 35
 - JDK 21
 
-`android/patch_deploy.py` appends `numpy` to the hard-coded buildozer
-requirements (`python3,shiboken6,PySide6`) because image-edit imports numpy at
-runtime.
+`android/patch_deploy.py` extends the hard-coded buildozer requirements
+(`python3,shiboken6,PySide6`) with `numpy` and `pyjnius`, and adds the media read
+permissions to the generated manifest:
+
+- `READ_MEDIA_IMAGES` (Android 13+)
+- `READ_MEDIA_VISUAL_USER_SELECTED` (Android 14 partial access)
+- `READ_EXTERNAL_STORAGE` (older releases)
+
+## File access
+
+`app/platform/file_access.py` is the single entry point; desktop keeps its
+native dialogs while Android uses:
+
+- **Open from album** — `READ_MEDIA_IMAGES` is requested, then a thumbnail grid
+  is built from `MediaStore.Images`. The selected content URI is copied into the
+  app cache before the normal decoder runs.
+- **Open from file manager** — the system picker; a returned `content://` URI is
+  copied into the cache through `ContentResolver` (with a `QFile` fallback).
+- **Save / Save As** — the system create-document picker. The image is encoded
+  by the same `ImageDocument.save` path used on desktop (PNG/JPEG/WebP/BMP/TIFF,
+  16-bit PNG/TIFF, EXIF), staged in the cache, then streamed into the chosen
+  content URI. The first save remembers the URI so later Ctrl+S writes back to
+  it; a failed write falls back to the picker.
+- **Compress export** — uses the same encoder registry as desktop, including
+  lossy/lossless modes and their parameters, then streams the bytes to the
+  chosen destination.
+
+JNI lives in `app/platform/android/` and is imported lazily; without pyjnius the
+UI falls back to the system pickers.
 
 ## Local usage
 
@@ -76,6 +102,12 @@ still need one device run once APK packaging resumes.
   16-bit GPU output is not bit-exact with the CPU path.
 - `opencv-contrib` (face detection), `onnxruntime` (matting) and `rawpy` (camera
   RAW) have no python-for-android recipes, so those features are expected to be
-  unavailable in the APK.
-- Android scoped storage may block `QFile` paths returned by file dialogs; a SAF
-  bridge is planned before saving is considered stable.
+  unavailable in the APK. Qt's native formats (PNG/JPEG/BMP/WebP/GIF/TIFF/ICO/
+  SVG/TGA/WBMP) and the 16-bit PNG/TIFF writers all work; Pillow-only formats
+  (AVIF, PSD, JPEG 2000, HEIF/JXL) need an extra recipe and are not shipped yet.
+- When the SAF picker returns a name without a suffix, the bytes are still
+  encoded in the format chosen in the dialog, but the provider keeps the name
+  the user typed. Saving with an explicit `.png`/`.jpg`/`.webp`/`.tif` suffix is
+  recommended.
+- The album grid reads at most 1000 newest MediaStore items; the file manager
+  remains available for older photos.

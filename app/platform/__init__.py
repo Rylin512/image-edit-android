@@ -54,6 +54,11 @@ class PlatformProfile:
         """True when both halves of the hardware-accelerated path are usable."""
         return self.allow_gpu_pipeline and self.allow_gpu_viewport
 
+    @property
+    def is_android(self) -> bool:
+        """True for the mobile profile (also when set via IMAGE_EDIT_PROFILE)."""
+        return self.name == "android"
+
 
 DESKTOP_PROFILE = PlatformProfile()
 

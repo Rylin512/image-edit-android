@@ -33,6 +33,7 @@ class ImageDocument(QObject):
         super().__init__(parent)
         self._image = QImage()
         self._path: Path | None = None
+        self._display_name: str | None = None
         self._modified = False
         self._exif: ExifMetadata | None = None
         self._last_error = ""
@@ -72,7 +73,20 @@ class ImageDocument(QObject):
 
     @property
     def display_name(self) -> str:
+        if self._display_name:
+            return self._display_name
         return self._path.name if self._path is not None else "未命名"
+
+    def set_display_name(self, name: str | None) -> None:
+        """Override the name shown in the title.
+
+        Android opens photos through a cache copy; the title should still show
+        the original gallery/file name.
+        """
+        if self._display_name == name:
+            return
+        self._display_name = name
+        self.pathChanged.emit(self._path)
 
     def load(self, path: str | Path, *, raw_options=None) -> bool:
         """Load an image from disk, applying its EXIF orientation if present.
@@ -91,6 +105,7 @@ class ImageDocument(QObject):
             metadata.normalize_orientation()
         self._last_error = ""
         image = depth.to_working(result.image)
+        self._display_name = None
         self._set_path(target)
         self.set_exif(metadata)
         self._set_image(image)
@@ -121,12 +136,22 @@ class ImageDocument(QObject):
         self._set_image(depth.to_working(image))
         self.set_modified(modified)
 
-    def save(self, path: str | Path | None = None, *, quality: int | None = None) -> bool:
+    def save(
+        self,
+        path: str | Path | None = None,
+        *,
+        quality: int | None = None,
+        update_state: bool = True,
+    ) -> bool:
         """Atomically write the current image to ``path`` (or the current path).
 
         ``quality`` only matters for lossy formats; ``None`` keeps the default
         JPEG quality. The size-targeted export passes the quality that made the
         encoded image fit its budget.
+
+        ``update_state=False`` encodes to a staging path without changing the
+        document's path or modified flag; Android uses it before streaming the
+        finished file to a content URI.
         """
         if self._image.isNull():
             return False
@@ -152,8 +177,9 @@ class ImageDocument(QObject):
                 logger.warning("Could not save 16-bit image: %s (%s)", target, exc)
                 return False
             self._embed_exif(target)
-            self._set_path(target)
-            self.set_modified(False)
+            if update_state:
+                self._set_path(target)
+                self.set_modified(False)
             logger.info("Saved 16-bit image: %s", target)
             return True
 
@@ -177,8 +203,9 @@ class ImageDocument(QObject):
             return False
 
         self._embed_exif(target)
-        self._set_path(target)
-        self.set_modified(False)
+        if update_state:
+            self._set_path(target)
+            self.set_modified(False)
         logger.info("Saved image: %s", target)
         return True
 

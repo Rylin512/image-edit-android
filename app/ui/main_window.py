@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 from collections.abc import Callable
 from pathlib import Path
 
@@ -18,7 +19,6 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
-    QFileDialog,
     QLabel,
     QMainWindow,
     QMenu,
@@ -50,7 +50,7 @@ from app.core.image_ops import (
 )
 from app.core.pipeline import ImagePipeline
 from app.core.raw import RawOptions, load_profiles
-from app.platform import PlatformProfile, detect_profile
+from app.platform import PlatformProfile, detect_profile, file_access
 from app.ui.actions import ActionRegistry
 from app.ui.canvas import CanvasView
 from app.ui.compress_dialog import CompressDialog
@@ -68,7 +68,6 @@ from app.utils.files import (
     image_open_filter,
     is_supported_image,
     save_format_for_path,
-    suffix_from_filter,
     write_bytes_atomically,
 )
 from app.utils.paths import resource_path
@@ -120,6 +119,7 @@ class MainWindow(RecognitionMixin, QMainWindow):
         self._adjust_values: tuple[int, int, int, int] = (0, 0, 0, 0)
         self._text_dialog: TextToolDialog | None = None
         self._last_raw_options = RawOptions()
+        self._save_target: file_access.SaveTarget | None = None
         self._preview_cache: dict[str, object] = {}
         self._preview_timer = QTimer(self)
         self._preview_timer.setSingleShot(True)
@@ -192,7 +192,12 @@ class MainWindow(RecognitionMixin, QMainWindow):
             return False
         return self._load_path_unchecked(path)
 
-    def _load_path_unchecked(self, path: str | Path) -> bool:
+    def _load_path_unchecked(
+        self,
+        path: str | Path,
+        *,
+        display_name: str | None = None,
+    ) -> bool:
         """Load a file after the caller has already handled unsaved changes."""
         self._cancel_adjust_dialog()
         self._cancel_text_session()
@@ -210,12 +215,16 @@ class MainWindow(RecognitionMixin, QMainWindow):
             QMessageBox.warning(self, "打开失败", message)
             return False
 
+        if display_name:
+            self._document.set_display_name(display_name)
         self._undo_stack.clear()
         self._canvas.reset_view()
         self._canvas.animate_image_in()
         self._canvas.setFocus()
-        self._remember_directory(target)
-        self.statusBar().showMessage(f"已打开 {target.name}", 5000)
+        if not self._profile.is_android:
+            self._remember_directory(target)
+        shown = display_name or target.name
+        self.statusBar().showMessage(f"已打开 {shown}", 5000)
         return True
 
     def _choose_raw_options(self, target: Path):
@@ -259,6 +268,12 @@ class MainWindow(RecognitionMixin, QMainWindow):
     def save(self) -> bool:
         if self._document.is_empty:
             return False
+        if self._profile.is_android:
+            # Android content URIs are not paths; reuse the target granted by
+            # the last save dialog, otherwise ask for a destination.
+            if self._save_target is not None and self._save_to_target(self._save_target):
+                return True
+            return self.save_as()
         if self._document.path is None:
             return self.save_as()
         if not can_write_in_place(self._document.path):
@@ -281,22 +296,61 @@ class MainWindow(RecognitionMixin, QMainWindow):
         else:
             start = self._last_directory() / "未命名.png"
 
-        path, selected_filter = QFileDialog.getSaveFileName(
-            self, "保存图片", str(start), IMAGE_SAVE_FILTER
-        )
-        if not path:
+        target = file_access.choose_save_target(self, start, IMAGE_SAVE_FILTER, ".png")
+        if target is None:
+            return False
+        if not self._confirm_jpeg_alpha(target.display_name):
+            return False
+        return self._save_to_target(target)
+
+    def _save_to_target(
+        self,
+        target: file_access.SaveTarget,
+        *,
+        quality: int | None = None,
+    ) -> bool:
+        """Write to a local path directly, or stage and stream to a content URI."""
+        if target.path is not None:
+            if self.save_to(target.path, quality=quality):
+                self._save_target = target
+                return True
             return False
 
-        target = Path(path)
-        if not target.suffix:
-            target = target.with_suffix(suffix_from_filter(selected_filter))
-        if not self._confirm_jpeg_alpha(target):
-            return False
-        return self.save_to(target)
+        staging = file_access.stage_file(
+            target.display_name, prefix="image-edit-save-"
+        ).with_suffix(target.suffix)
+        try:
+            if save_format_for_path(staging) is None:
+                QMessageBox.warning(
+                    self,
+                    "保存失败",
+                    "无法确定保存格式，请给文件名加上 .png / .jpg / .webp / .tif 后缀。",
+                )
+                return False
+            if not self._document.save(staging, quality=quality, update_state=False):
+                QMessageBox.warning(self, "保存失败", f"无法写入文件：\n{target.display_name}")
+                return False
+            if not file_access.write_file_to_target(target, staging):
+                QMessageBox.warning(self, "保存失败", f"无法写入文件：\n{target.display_name}")
+                return False
+            total_size = staging.stat().st_size
+            exif_omitted = self._document.exif is not None and not supports_exif_write(staging)
+        finally:
+            shutil.rmtree(staging.parent, ignore_errors=True)
 
-    def _confirm_jpeg_alpha(self, target: Path) -> bool:
+        self._undo_stack.setClean()
+        self._document.set_modified(False)
+        self._document.set_display_name(target.display_name)
+        self._save_target = target
+        message = f"已保存 {target.display_name}（{format_size(total_size)}）"
+        if exif_omitted:
+            message += "（该格式不写入 EXIF）"
+        self.statusBar().showMessage(message, 5000)
+        return True
+
+    def _confirm_jpeg_alpha(self, target: str | Path) -> bool:
         """Warn before flattening transparency into a JPEG."""
-        if target.suffix.lower() not in {".jpg", ".jpeg"}:
+        if Path(str(target)).suffix.lower() not in {".jpg", ".jpeg"}:
             return True
         if not self._document.has_transparency:
             return True
@@ -314,11 +368,11 @@ class MainWindow(RecognitionMixin, QMainWindow):
         if not self._confirm_discard():
             return
 
-        path, _ = QFileDialog.getOpenFileName(
-            self, "打开图片", str(self._last_directory()), image_open_filter()
-        )
-        if path:
-            self._load_path_unchecked(path)
+        opened = file_access.open_image(self, self._last_directory(), image_open_filter())
+        if opened is None:
+            return
+        if self._load_path_unchecked(opened.local_path, display_name=opened.display_name):
+            self._save_target = None
 
     # -- construction ----------------------------------------------------
     def _install_icon(self) -> None:
@@ -1072,14 +1126,14 @@ class MainWindow(RecognitionMixin, QMainWindow):
 
         stem = self._document.path.stem if self._document.path else "未命名"
         start = self._last_directory() / f"{stem}.jpg"
-        path, _ = QFileDialog.getSaveFileName(self, "导出 JPEG", str(start), JPEG_EXPORT_FILTER)
-        if not path:
+        target = file_access.choose_save_target(self, start, JPEG_EXPORT_FILTER, ".jpg")
+        if target is None:
             return
-
-        destination = Path(path)
-        if destination.suffix.lower() not in {".jpg", ".jpeg"}:
-            destination = destination.with_suffix(".jpg")
-        if self.save_to(destination, quality=quality):
+        target.suffix = ".jpg"
+        if target.path is not None and target.path.suffix.lower() not in {".jpg", ".jpeg"}:
+            target.path = target.path.with_suffix(".jpg")
+            target.display_name = target.path.name
+        if self._save_to_target(target, quality=quality):
             self.statusBar().showMessage(
                 f"已按质量 {quality} 导出（目标 {target // 1024} KB）", 5000
             )
@@ -1108,32 +1162,59 @@ class MainWindow(RecognitionMixin, QMainWindow):
 
         stem = self._document.path.stem if self._document.path else "未命名"
         start = self._last_directory() / f"{stem}_压缩{encoder.suffix}"
-        path, _ = QFileDialog.getSaveFileName(self, "压缩导出", str(start), format_filter(encoder))
-        if not path:
+        target = file_access.choose_save_target(self, start, format_filter(encoder), encoder.suffix)
+        if target is None:
             return
 
-        target = Path(path)
-        if target.suffix.lower() != encoder.suffix:
-            target = target.with_suffix(encoder.suffix)
+        target.suffix = encoder.suffix
+        if target.path is not None and target.path.suffix.lower() != encoder.suffix:
+            target.path = target.path.with_suffix(encoder.suffix)
+            target.display_name = target.path.name
 
         error = ""
+        size = 0
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             data = encode_image(self._document.image, encoder, mode, params)
-            write_bytes_atomically(target, data)
+            if target.path is not None:
+                write_bytes_atomically(target.path, data)
+                if (
+                    dialog.keep_exif()
+                    and self._document.exif is not None
+                    and supports_exif_write(target.path)
+                ):
+                    embed_exif(target.path, self._document.exif)
+                size = target.path.stat().st_size
+            else:
+                staging = file_access.stage_file(
+                    target.display_name, prefix="image-edit-export-"
+                ).with_suffix(encoder.suffix)
+                try:
+                    staging.write_bytes(data)
+                    if (
+                        dialog.keep_exif()
+                        and self._document.exif is not None
+                        and supports_exif_write(staging)
+                    ):
+                        embed_exif(staging, self._document.exif)
+                    if not file_access.write_file_to_target(target, staging):
+                        raise OSError("无法写入所选位置")
+                    size = len(data)
+                finally:
+                    shutil.rmtree(staging.parent, ignore_errors=True)
         except Exception as exc:  # encoder and filesystem errors share one dialog
             error = str(exc)
         finally:
             QApplication.restoreOverrideCursor()
         if error:
-            QMessageBox.warning(self, "压缩失败", f"无法写入文件：\n{target}\n\n{error}")
+            QMessageBox.warning(
+                self,
+                "压缩失败",
+                f"无法写入文件：\n{target.display_name}\n\n{error}",
+            )
             return
 
-        if dialog.keep_exif() and self._document.exif is not None and supports_exif_write(target):
-            embed_exif(target, self._document.exif)
-
-        size = target.stat().st_size
-        message = f"已导出 {target.name}（{format_size(size)}"
+        message = f"已导出 {target.display_name}（{format_size(size)}"
         if original_size > 0:
             difference = original_size - size
             if difference >= 0:
