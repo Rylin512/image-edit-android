@@ -18,7 +18,12 @@
   - run `48378982015`（commit `705749f`）失败：buildozer 1.6 只认
     `<sdk>/tools/bin/sdkmanager`，runner 的 sdkmanager 在 `cmdline-tools/latest/bin`，
     于是报 “sdkmanager is not installed”。
-  - 修复：工作流新增兼容软链 `tools/bin`、`tools/lib` → `cmdline-tools/latest/...`，
+  - 修复：工作流新增兼容软链 `tools/bin`、`tools/lib` → `cmdline-tools/latest/...`（commit `d79a9e9`）。
+  - run `48380876847`（commit `d79a9e9`）失败：buildozer 1.6 把预览包
+    `build-tools;38.0.0rc1` 当成最新稳定版去安装，`sdkmanager` 报
+    “Failed to find package”（预览包需要 `--channel=3`）。
+  - 修复：`android/patch_deploy.py` 给已安装的 buildozer 打补丁，过滤
+    rc/alpha/beta 版本的 build-tools；工作流预装 `buildozer==1.6.0` 以便补丁生效。
     修复后重新触发。
   - 下次先执行：`gh run list -R Rylin512/image-edit-android --workflow "Android APK" --limit 3`
     找到最新 run。

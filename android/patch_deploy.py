@@ -1,11 +1,16 @@
-"""Extend the generated Android manifest and requirement list.
+"""Patch the Android deployment tool and buildozer for image-edit.
 
 ``pyside6-android-deploy`` hard-codes buildozer's ``requirements`` line to
 ``python3,shiboken6,PySide6`` and derives permissions only from the Qt wheel.
-image-edit needs numpy at runtime and pyjnius for MediaStore/SAF access, plus
-the media read permissions. Keep this patch narrow and fail loudly if the
-expected blocks are gone: that means a PySide6 upgrade changed the deployment
-tool and this script needs revisiting.
+image-edit needs numpy at runtime, pyjnius/Pillow for the Android file and
+format features, plus the media read permissions.
+
+buildozer 1.6 also treats preview build-tools (``38.0.0rc1``) as the newest
+stable package and fails to install it. Filter prereleases so it keeps a
+stable build-tools version instead.
+
+Keep these patches narrow and fail loudly if the expected blocks are gone: that
+means an upgrade changed the tools and this script needs revisiting.
 """
 
 from __future__ import annotations
@@ -32,11 +37,23 @@ PERMISSIONS_NEW = (
     '        self.set_value("app", "android.permissions", permissions)'
 )
 
+BUILDOZER_OLD = (
+    "            version = package_name.split(';')[1]\n"
+    "\n"
+    "            build_tools_versions.append(parse(version))"
+)
+BUILDOZER_NEW = (
+    "            version = package_name.split(';')[1]\n"
+    '            if any(tag in version for tag in ("rc", "alpha", "beta")):\n'
+    "                continue\n"
+    "\n"
+    "            build_tools_versions.append(parse(version))"
+)
 
-def main() -> int:
-    site_roots = {Path(entry) for entry in sys.path if entry and Path(entry).is_dir()}
-    patched: list[Path] = []
+
+def _patch_deploy_tool(site_roots: set[Path]) -> tuple[list[Path], list[Path]]:
     handled: list[Path] = []
+    patched: list[Path] = []
     for root in site_roots:
         for path in root.glob("**/deploy_lib/android/buildozer.py"):
             original = path.read_text(encoding="utf-8")
@@ -50,20 +67,48 @@ def main() -> int:
                 text = text.replace(PERMISSIONS_OLD, PERMISSIONS_NEW)
                 permissions_ok = True
             if not (requirements_ok and permissions_ok):
-                print(
-                    f"Could not find the blocks to patch in {path}",
-                    file=sys.stderr,
-                )
+                print(f"Could not find the blocks to patch in {path}", file=sys.stderr)
                 continue
             handled.append(path)
             if text != original:
                 path.write_text(text, encoding="utf-8")
                 patched.append(path)
-    if not handled:
-        print("Could not find the buildozer requirements line to patch", file=sys.stderr)
+    return handled, patched
+
+
+def _patch_buildozer(site_roots: set[Path]) -> tuple[list[Path], list[Path]]:
+    handled: list[Path] = []
+    patched: list[Path] = []
+    for root in site_roots:
+        for path in root.glob("**/buildozer/targets/android.py"):
+            original = path.read_text(encoding="utf-8")
+            if "any(tag in version for tag in" in original:
+                handled.append(path)
+                continue
+            if BUILDOZER_OLD not in original:
+                print(f"Could not find the build-tools block to patch in {path}", file=sys.stderr)
+                continue
+            path.write_text(original.replace(BUILDOZER_OLD, BUILDOZER_NEW), encoding="utf-8")
+            handled.append(path)
+            patched.append(path)
+    return handled, patched
+
+
+def main() -> int:
+    site_roots = {Path(entry) for entry in sys.path if entry and Path(entry).is_dir()}
+
+    deploy_handled, deploy_patched = _patch_deploy_tool(site_roots)
+    buildozer_handled, buildozer_patched = _patch_buildozer(site_roots)
+
+    if not deploy_handled:
+        print("Could not find the deploy_lib/android/buildozer.py to patch", file=sys.stderr)
         return 1
-    for path in handled:
-        state = "patched" if path in patched else "already patched"
+    if not buildozer_handled:
+        print("Could not find the installed buildozer to patch", file=sys.stderr)
+        return 1
+
+    for path in deploy_handled + buildozer_handled:
+        state = "patched" if path in deploy_patched + buildozer_patched else "already patched"
         print(f"{state} {path}")
     return 0
 
