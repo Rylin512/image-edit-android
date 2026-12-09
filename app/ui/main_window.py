@@ -805,9 +805,7 @@ class MainWindow(RecognitionMixin, QMainWindow):
             action.setChecked(False)
             action.blockSignals(False)
             action.setEnabled(False)
-            action.setToolTip(
-                "当前平台使用软件渲染：Android 的 GLES 无法编译桌面 GLSL 着色器"
-            )
+            action.setToolTip("当前平台使用软件渲染：Android 的 GLES 无法编译桌面 GLSL 着色器")
 
     def _connect_signals(self) -> None:
         self._document.imageChanged.connect(self._on_image_changed)
