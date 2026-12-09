@@ -1,0 +1,65 @@
+from __future__ import annotations
+
+import pytest
+from PySide6.QtCore import QSize
+from PySide6.QtGui import QColor, QImage
+from PySide6.QtWidgets import QToolBar
+
+from app.platform import (
+    ANDROID_PROFILE,
+    DESKTOP_PROFILE,
+    PROFILE_ENV,
+    detect_profile,
+)
+from app.ui.main_window import MainWindow
+
+
+def test_profile_environment_override(monkeypatch) -> None:
+    monkeypatch.setenv(PROFILE_ENV, "android")
+    assert detect_profile() is ANDROID_PROFILE
+
+    monkeypatch.setenv(PROFILE_ENV, "desktop")
+    assert detect_profile() is DESKTOP_PROFILE
+
+
+def test_android_profile_disables_the_desktop_gpu_path() -> None:
+    assert not ANDROID_PROFILE.allow_gpu
+    assert DESKTOP_PROFILE.allow_gpu
+
+
+@pytest.fixture()
+def mobile_window(qapp, settings):
+    window = MainWindow(settings=settings, profile=ANDROID_PROFILE)
+    yield window
+    window.document.set_modified(False)
+    window.close()
+
+
+def test_mobile_window_uses_phone_defaults(mobile_window: MainWindow) -> None:
+    assert mobile_window.minimumSize() == QSize(360, 480)
+    assert mobile_window.undo_stack.undoLimit() == ANDROID_PROFILE.max_undo_steps
+
+    action = mobile_window.actions.action("view.opengl")
+    assert not action.isEnabled()
+    assert not action.isChecked()
+
+
+def test_mobile_toolbar_keeps_only_frequent_actions(mobile_window: MainWindow) -> None:
+    toolbar = mobile_window.findChild(QToolBar, "main_toolbar")
+    assert toolbar is not None
+
+    texts = [action.text() for action in toolbar.actions() if not action.isSeparator()]
+    assert "打开(&O)…" in texts
+    assert "适应窗口" in texts
+    # Rarely used on a phone; still available from the menu bar.
+    assert "向左旋转 90°" not in texts
+
+
+def test_mobile_previews_use_the_smaller_budget(mobile_window: MainWindow) -> None:
+    image = QImage(4000, 3000, QImage.Format.Format_RGB32)
+    image.fill(QColor("#336699"))
+    mobile_window.document.replace_image(image, modified=False)
+
+    preview = mobile_window._preview_source("coarse")
+
+    assert preview.width() == ANDROID_PROFILE.preview_coarse

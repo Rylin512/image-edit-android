@@ -6,10 +6,18 @@ source tree with Qt's `pyside6-android-deploy` tool.
 
 ## Status
 
-**P0 scaffold.** The goal of this stage is to produce a sideloadable debug APK and
-confirm the toolchain (PySide6 6.12.1 + CPython 3.14 + NDK r28c + JDK 21) builds
-the project. Touch UI, file access (SAF) and feature degradation are follow-up
-phases.
+**Adaptation phase.** APK packaging is paused (the workflow is manual-only) while
+the shared code gets its mobile profile:
+
+- `app/platform/` stores desktop defaults and the Android overrides in one
+  dataclass, so the same changes can be merged back into the desktop repository
+- Android gets a compact toolbar, phone-sized window, shallower undo stack and
+  smaller live previews
+- the OpenGL compute path stays off on Android: its GLSL 3.30 shaders cannot be
+  compiled by the GLES context, so the CPU pipeline runs instead
+
+Touch gestures, hit-target sizing, Android file access (SAF) and optional
+feature degradation are the next phases.
 
 ## How the APK is built
 
@@ -29,8 +37,8 @@ runtime.
 ## Local usage
 
 ```bash
-git push origin main        # triggers the APK workflow
-gh run watch                # follow the build
+gh workflow run "Android APK"   # packaging is manual while adaptation is in progress
+gh run watch                    # follow the build
 gh run download --name image-edit-android-debug
 adb install <app>-arm64-v8a-debug.apk
 ```

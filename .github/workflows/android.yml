@@ -1,8 +1,8 @@
 name: Android APK
 
+# APK packaging is paused while the mobile adaptation work lands; trigger it
+# manually from the Actions tab when a package is needed.
 on:
-  push:
-    branches: ["**"]
   workflow_dispatch:
 
 permissions:

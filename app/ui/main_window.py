@@ -50,6 +50,7 @@ from app.core.image_ops import (
 )
 from app.core.pipeline import ImagePipeline
 from app.core.raw import RawOptions, load_profiles
+from app.platform import PlatformProfile, detect_profile
 from app.ui.actions import ActionRegistry
 from app.ui.canvas import CanvasView
 from app.ui.compress_dialog import CompressDialog
@@ -99,12 +100,18 @@ class MainWindow(RecognitionMixin, QMainWindow):
 
     UNDO_LIMIT = 20
 
-    def __init__(self, settings: QSettings | None = None) -> None:
+    def __init__(
+        self,
+        settings: QSettings | None = None,
+        *,
+        profile: PlatformProfile | None = None,
+    ) -> None:
         super().__init__()
         self._settings = settings or QSettings()
+        self._profile = profile or detect_profile()
         self._document = ImageDocument(self)
         self._undo_stack = QUndoStack(self)
-        self._undo_stack.setUndoLimit(self.UNDO_LIMIT)
+        self._undo_stack.setUndoLimit(self._profile.max_undo_steps)
         self._actions = ActionRegistry(self)
         self._titlebar_themed = False
         self._crop_purpose = "crop"
@@ -123,21 +130,24 @@ class MainWindow(RecognitionMixin, QMainWindow):
         self._refine_timer.setInterval(220)
         self._refine_timer.timeout.connect(lambda: self._render_preview("fine"))
 
-        self.setMinimumSize(760, 500)
+        self.setMinimumSize(*self._profile.minimum_window)
         self._canvas = CanvasView(self)
         self.setCentralWidget(self._canvas)
         self.setAcceptDrops(True)
         self._install_icon()
 
-        # Hardware acceleration is the default: the pipeline probes for a GPU
-        # and falls back to the pure Python/Qt path when none is usable.
-        prefer_gpu = self._settings.value("view/opengl", True, type=bool)
+        # Hardware acceleration is the default on desktop: the pipeline probes
+        # for a GPU and falls back to the pure Python/Qt path when none is
+        # usable. Platforms whose OpenGL is GLES-only skip the probe entirely.
+        saved_gpu = self._settings.value("view/opengl", True, type=bool)
+        prefer_gpu = bool(saved_gpu) and self._profile.allow_gpu_pipeline
         self._pipeline = ImagePipeline(prefer_gpu=prefer_gpu)
 
         self._build_actions()
         self._build_menus()
         self._build_toolbar()
         self._build_status_bar()
+        self._apply_platform_policy()
         self._build_recognition_panel()
         self._connect_signals()
         self._restore_window_state()
@@ -703,6 +713,21 @@ class MainWindow(RecognitionMixin, QMainWindow):
         toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         toolbar.setContextMenuPolicy(Qt.ContextMenuPolicy.PreventContextMenu)
 
+        if self._profile.compact_ui:
+            # Phones cannot fit the full toolbar; keep the frequent actions and
+            # leave the rest in the menu bar (Qt adds an overflow button for
+            # what still does not fit).
+            self._actions.add_to_toolbar(toolbar, "file.open", "file.save")
+            toolbar.addSeparator()
+            self._actions.add_to_toolbar(toolbar, "edit.undo", "edit.redo")
+            toolbar.addSeparator()
+            self._add_crop_button(toolbar)
+            self._actions.add_to_toolbar(toolbar, "image.auto", "image.mosaic")
+            toolbar.addSeparator()
+            self._actions.add_to_toolbar(toolbar, "view.zoom_out", "view.zoom_in", "view.fit")
+            self.addToolBar(toolbar)
+            return
+
         self._actions.add_to_toolbar(toolbar, "file.open", "file.save")
         toolbar.addSeparator()
         self._actions.add_to_toolbar(toolbar, "edit.undo", "edit.redo")
@@ -759,12 +784,30 @@ class MainWindow(RecognitionMixin, QMainWindow):
         self._zoom_label.setMinimumWidth(92)
         self._zoom_label.setVisible(False)
 
+        if self._profile.compact_ui:
+            # Fixed label widths waste most of a phone's status bar.
+            for label in (self._cursor_label, self._size_label, self._zoom_label):
+                label.setMinimumWidth(0)
+            self._cursor_label.setVisible(False)
+
         bar = self.statusBar()
         bar.setSizeGripEnabled(False)
         bar.setContentsMargins(6, 0, 6, 0)
         bar.addPermanentWidget(self._cursor_label)
         bar.addPermanentWidget(self._size_label)
         bar.addPermanentWidget(self._zoom_label)
+
+    def _apply_platform_policy(self) -> None:
+        """Disable features the current platform cannot provide safely."""
+        if not self._profile.allow_gpu:
+            action = self._actions.action("view.opengl")
+            action.blockSignals(True)
+            action.setChecked(False)
+            action.blockSignals(False)
+            action.setEnabled(False)
+            action.setToolTip(
+                "当前平台使用软件渲染：Android 的 GLES 无法编译桌面 GLSL 着色器"
+            )
 
     def _connect_signals(self) -> None:
         self._document.imageChanged.connect(self._on_image_changed)
@@ -1215,7 +1258,9 @@ class MainWindow(RecognitionMixin, QMainWindow):
         """
         document = self._document.image
         longest = max(document.width(), document.height())
-        target = PREVIEW_COARSE if quality == "coarse" else self._fine_preview_longest()
+        target = (
+            self._profile.preview_coarse if quality == "coarse" else self._fine_preview_longest()
+        )
         target = min(target, longest)
         if target >= longest:
             return document
@@ -1244,7 +1289,10 @@ class MainWindow(RecognitionMixin, QMainWindow):
         viewport = self._canvas.viewport().size()
         zoom = max(1.0, self._canvas.zoom_factor)
         visible = max(viewport.width(), viewport.height()) * zoom
-        return min(PREVIEW_FINE_MAX, max(PREVIEW_FINE, round(visible * 2.0)))
+        return min(
+            self._profile.preview_fine_max,
+            max(self._profile.preview_fine, round(visible * 2.0)),
+        )
 
     def _toggle_histogram(self, checked: bool) -> None:
         self._canvas.set_histogram_visible(checked)
@@ -1253,6 +1301,13 @@ class MainWindow(RecognitionMixin, QMainWindow):
 
     def _toggle_gpu_view(self, checked: bool) -> None:
         """Switch the canvas viewport and the compute pipeline together."""
+        if checked and not self._profile.allow_gpu:
+            action = self._actions.action("view.opengl")
+            action.blockSignals(True)
+            action.setChecked(False)
+            action.blockSignals(False)
+            self.statusBar().showMessage("此平台不支持桌面 OpenGL 管线，已使用软件渲染", 5000)
+            return
         if not checked:
             self._canvas.set_gpu_viewport(False)
             self._pipeline.set_gpu_enabled(False)
@@ -1349,18 +1404,22 @@ class MainWindow(RecognitionMixin, QMainWindow):
             self._crop_menu_button.setEnabled(has_image)
 
     def _restore_window_state(self) -> None:
-        geometry = self._settings.value("window/geometry", QByteArray())
-        if not (isinstance(geometry, QByteArray) and self.restoreGeometry(geometry)):
-            self.resize(1100, 720)
+        if self._profile.is_mobile:
+            # A desktop geometry rarely fits a phone; let the platform fill it.
+            self.setWindowState(self.windowState() | Qt.WindowState.WindowMaximized)
+        else:
+            geometry = self._settings.value("window/geometry", QByteArray())
+            if not (isinstance(geometry, QByteArray) and self.restoreGeometry(geometry)):
+                self.resize(*self._profile.default_window)
 
-        state = self._settings.value("window/state", QByteArray())
-        if isinstance(state, QByteArray) and not state.isEmpty():
-            self.restoreState(state)
+            state = self._settings.value("window/state", QByteArray())
+            if isinstance(state, QByteArray) and not state.isEmpty():
+                self.restoreState(state)
 
         if self._settings.value("view/histogram", False, type=bool):
             self._actions.action("view.histogram").setChecked(True)
 
-        if self._settings.value("view/opengl", True, type=bool):
+        if self._profile.allow_gpu and self._settings.value("view/opengl", True, type=bool):
             # Hardware acceleration is the default; unsupported environments
             # simply fall back and leave the action unchecked.
             self._actions.action("view.opengl").setChecked(True)
