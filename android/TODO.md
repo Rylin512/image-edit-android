@@ -1,12 +1,28 @@
 # Android 格式与相册能力 TODO
 
-最后更新：2026-12-10
+最后更新：2026-12-10 02:45 CST
 
 用法：
 
 - 每完成一项，从「待办」删掉，并在「已完成」下记录：做了什么、日期/提交、已知缺陷、还需要什么验证。
 - 下次开对话先读本文件和 memory 里的 `image-edit-android-apk`，再继续。
 - 真机验证统一在 APK 构建恢复后进行（`Android APK` workflow 目前手动触发）。
+
+## 当前进行中（下次先看这里）
+
+- **APK 构建 run `48377634711`**
+  - commit `86fd7b7`，2026-12-10 02:45 CST 触发
+  - https://github.com/Rylin512/image-edit-android/actions/runs/48377634711
+  - 下次先执行：`gh run view 48377634711 -R Rylin512/image-edit-android`
+  - 如果成功：`gh run download 48377634711 -R Rylin512/image-edit-android -n image-edit-android-debug`，
+    然后按下面的「真机验证」项测试。
+  - 如果失败：`gh run view 48377634711 -R Rylin512/image-edit-android --log-failed`。
+    优先检查：
+    1. `pyjnius` / `Pillow` / `libwebp` / `numpy` 在 CPython 3.14 下的编译
+    2. `android/patch_deploy.py` 的两个 patch 是否匹配 PySide6 6.12.1 的实际源码
+    3. manifest 里三个媒体权限是否生效
+- **桌面 CI run `48377525005`**（同一 commit `86fd7b7`）：触发时进行中，下次一并确认是否全绿。
+- 2026-12-10 凌晨用户去睡觉，监控暂停；构建在 GitHub 上继续，回来后再处理失败/下载。
 
 ## 待办
 
