@@ -61,9 +61,18 @@ class CropOverlay(QWidget):
     accepted = Signal(QRect)
     cancelled = Signal()
 
-    def __init__(self, parent: QWidget, canvas: CanvasView) -> None:
+    def __init__(
+        self,
+        parent: QWidget,
+        canvas: CanvasView,
+        *,
+        touch_scale: float = 1.0,
+    ) -> None:
         super().__init__(parent)
         self._canvas = canvas
+        scale = max(touch_scale, 1.0)
+        self._hit_radius = _HIT_RADIUS * scale
+        self._handle_size = _HANDLE_SIZE * scale
         self._aspect: float | None = None
         self._active = False
         self._selection = QRectF()
@@ -227,7 +236,10 @@ class CropOverlay(QWidget):
             )
 
         for handle, point in points:
-            if abs(pos.x() - point.x()) <= _HIT_RADIUS and abs(pos.y() - point.y()) <= _HIT_RADIUS:
+            if (
+                abs(pos.x() - point.x()) <= self._hit_radius
+                and abs(pos.y() - point.y()) <= self._hit_radius
+            ):
                 return handle
         if rect.contains(pos):
             return _Handle.MOVE
@@ -537,12 +549,17 @@ class CropOverlay(QWidget):
                 QPointF(selection.center().x(), selection.bottom()),
                 QPointF(selection.left(), selection.center().y()),
             ]
-        half = _HANDLE_SIZE / 2.0
+        half = self._handle_size / 2.0
         painter.setPen(QPen(_ACCENT, 1.4))
         for point in handle_points:
             painter.setBrush(QColor("#f5f8ff"))
             painter.drawRoundedRect(
-                QRectF(point.x() - half, point.y() - half, _HANDLE_SIZE, _HANDLE_SIZE),
+                QRectF(
+                    point.x() - half,
+                    point.y() - half,
+                    self._handle_size,
+                    self._handle_size,
+                ),
                 2.2,
                 2.2,
             )

@@ -80,9 +80,19 @@ class TextOverlay(QWidget):
     cancelled = Signal()
     editRequested = Signal()  # double click: focus the properties dialog
 
-    def __init__(self, parent: QWidget, canvas: CanvasView) -> None:
+    def __init__(
+        self,
+        parent: QWidget,
+        canvas: CanvasView,
+        *,
+        touch_scale: float = 1.0,
+    ) -> None:
         super().__init__(parent)
         self._canvas = canvas
+        scale = max(touch_scale, 1.0)
+        self._hit_radius = _HIT_RADIUS * scale
+        self._handle_size = _HANDLE_SIZE * scale
+        self._rotate_gap = _ROTATE_GAP * scale
         self._box = TextBox(text="", center=QPointF())
         self._start_box = self._box
         self._drag_origin = QPointF()
@@ -196,13 +206,13 @@ class TextOverlay(QWidget):
 
     def _rotate_handle(self) -> QPointF:
         height = self._frame_size().height() / 2.0
-        return self._to_view(QPointF(0.0, -height - _ROTATE_GAP / self._zoom()))
+        return self._to_view(QPointF(0.0, -height - self._rotate_gap / self._zoom()))
 
     def _hit_test(self, position: QPointF) -> _Mode:
         for corner in self._corners():
-            if _distance(position, corner) <= _HIT_RADIUS:
+            if _distance(position, corner) <= self._hit_radius:
                 return _Mode.SCALE
-        if _distance(position, self._rotate_handle()) <= _HIT_RADIUS:
+        if _distance(position, self._rotate_handle()) <= self._hit_radius:
             return _Mode.ROTATE
         local = self._local_point(self._canvas.view_to_image(position))
         size = self._frame_size()
@@ -355,12 +365,17 @@ class TextOverlay(QWidget):
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawPolygon(QPolygonF(corners))
 
-        half = _HANDLE_SIZE / 2.0
+        half = self._handle_size / 2.0
         painter.setPen(QPen(_ACCENT, 1.4))
         painter.setBrush(QColor("#f5f8ff"))
         for point in corners:
             painter.drawRoundedRect(
-                QRectF(point.x() - half, point.y() - half, _HANDLE_SIZE, _HANDLE_SIZE),
+                QRectF(
+                    point.x() - half,
+                    point.y() - half,
+                    self._handle_size,
+                    self._handle_size,
+                ),
                 2.2,
                 2.2,
             )

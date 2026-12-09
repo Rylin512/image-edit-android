@@ -131,7 +131,7 @@ class MainWindow(RecognitionMixin, QMainWindow):
         self._refine_timer.timeout.connect(lambda: self._render_preview("fine"))
 
         self.setMinimumSize(*self._profile.minimum_window)
-        self._canvas = CanvasView(self)
+        self._canvas = CanvasView(self, profile=self._profile)
         self.setCentralWidget(self._canvas)
         self.setAcceptDrops(True)
         self._install_icon()

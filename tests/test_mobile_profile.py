@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import pytest
-from PySide6.QtCore import QSize
+from PySide6.QtCore import QPoint, QSize, Qt
 from PySide6.QtGui import QColor, QImage
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QToolBar
 
 from app.platform import (
@@ -11,6 +12,7 @@ from app.platform import (
     PROFILE_ENV,
     detect_profile,
 )
+from app.ui.canvas import CanvasView
 from app.ui.main_window import MainWindow
 
 
@@ -63,3 +65,57 @@ def test_mobile_previews_use_the_smaller_budget(mobile_window: MainWindow) -> No
     preview = mobile_window._preview_source("coarse")
 
     assert preview.width() == ANDROID_PROFILE.preview_coarse
+
+
+def test_touch_profile_scales_drag_handles(qapp) -> None:
+    canvas = CanvasView(profile=ANDROID_PROFILE)
+    try:
+        expected = 9.0 * ANDROID_PROFILE.touch_scale
+        assert canvas._crop_overlay._handle_size == pytest.approx(expected)
+        assert canvas._crop_overlay._hit_radius == pytest.approx(expected)
+        assert canvas._text_overlay._handle_size == pytest.approx(expected)
+        assert canvas._text_overlay._hit_radius == pytest.approx(11.0 * ANDROID_PROFILE.touch_scale)
+    finally:
+        canvas.deleteLater()
+
+
+def test_double_tap_zooms_on_a_touch_canvas(qapp) -> None:
+    canvas = CanvasView(profile=ANDROID_PROFILE)
+    try:
+        canvas.resize(400, 300)
+        image = QImage(1200, 800, QImage.Format.Format_RGB32)
+        image.fill(QColor("#336699"))
+        canvas.set_image(image, reset_view=True)
+        before = canvas.zoom_factor
+
+        QTest.mouseDClick(
+            canvas.viewport(),
+            Qt.MouseButton.LeftButton,
+            pos=QPoint(200, 150),
+        )
+        canvas.finish_animations()
+
+        assert canvas.zoom_factor > before
+    finally:
+        canvas.deleteLater()
+
+
+def test_double_tap_is_ignored_on_desktop(qapp) -> None:
+    canvas = CanvasView(profile=DESKTOP_PROFILE)
+    try:
+        canvas.resize(400, 300)
+        image = QImage(1200, 800, QImage.Format.Format_RGB32)
+        image.fill(QColor("#336699"))
+        canvas.set_image(image, reset_view=True)
+        before = canvas.zoom_factor
+
+        QTest.mouseDClick(
+            canvas.viewport(),
+            Qt.MouseButton.LeftButton,
+            pos=QPoint(200, 150),
+        )
+        canvas.finish_animations()
+
+        assert canvas.zoom_factor == pytest.approx(before)
+    finally:
+        canvas.deleteLater()

@@ -28,6 +28,9 @@ class PlatformProfile:
     is_touch: bool = False
     compact_ui: bool = False
 
+    # Multiplier for drag handles and their hit radii.
+    touch_scale: float = 1.0
+
     # Window geometry. The desktop values are the historical defaults.
     minimum_window: tuple[int, int] = (760, 500)
     default_window: tuple[int, int] = (1100, 720)
@@ -58,6 +61,7 @@ ANDROID_PROFILE = PlatformProfile(
     is_mobile=True,
     is_touch=True,
     compact_ui=True,
+    touch_scale=2.5,
     minimum_window=(360, 480),
     default_window=(480, 800),
     max_undo_steps=5,

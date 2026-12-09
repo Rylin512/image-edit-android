@@ -51,6 +51,7 @@ from PySide6.QtWidgets import (
 
 from app.core import depth
 from app.core.image_ops import TextBox
+from app.platform import PlatformProfile, detect_profile
 from app.ui.crop import CropOverlay
 from app.ui.gpu import create_viewport
 from app.ui.histogram import HistogramView
@@ -83,8 +84,9 @@ class CanvasView(QGraphicsView):
     IMAGE_FADE_MS = 180
     DROP_FADE_MS = 150
 
-    def __init__(self, parent=None) -> None:
+    def __init__(self, parent=None, *, profile: PlatformProfile | None = None) -> None:
         super().__init__(parent)
+        self._profile = profile or detect_profile()
 
         self._scene = QGraphicsScene(self)
         self.setScene(self._scene)
@@ -162,11 +164,15 @@ class CanvasView(QGraphicsView):
         self._open_button.clicked.connect(self.openRequested.emit)
         self._update_open_button()
 
-        self._crop_overlay = CropOverlay(self.viewport(), self)
+        self._crop_overlay = CropOverlay(
+            self.viewport(), self, touch_scale=self._profile.touch_scale
+        )
         self._crop_overlay.accepted.connect(self._on_crop_accepted)
         self._crop_overlay.cancelled.connect(self._on_crop_cancelled)
 
-        self._text_overlay = TextOverlay(self.viewport(), self)
+        self._text_overlay = TextOverlay(
+            self.viewport(), self, touch_scale=self._profile.touch_scale
+        )
         self._text_overlay.accepted.connect(self._on_text_accepted)
         self._text_overlay.cancelled.connect(self._on_text_cancelled)
         self._text_overlay.changed.connect(self.textChanged.emit)
@@ -882,6 +888,23 @@ class CanvasView(QGraphicsView):
             self.WHEEL_ANIMATION_MS,
         )
         event.accept()
+
+    def mouseDoubleClickEvent(self, event) -> None:
+        # Touch screens have no wheel; a double tap gives the same
+        # "zoom in on this spot" gesture. Desktop behaviour is unchanged.
+        if (
+            self._profile.is_touch
+            and self.has_image
+            and event.button() == Qt.MouseButton.LeftButton
+        ):
+            self._zoom_by(
+                self.ZOOM_STEP * 2.0,
+                QPointF(event.position()),
+                self.ZOOM_ANIMATION_MS,
+            )
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
 
     # -- panning ---------------------------------------------------------
     def mousePressEvent(self, event) -> None:
