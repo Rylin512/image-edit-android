@@ -233,6 +233,70 @@ def copy_file_to_uri(source_path: Path, uri_string: str) -> bool:
     return True
 
 
+def save_to_album(
+    source_path: Path,
+    display_name: str,
+    mime_type: str = "image/jpeg",
+) -> str | None:
+    """Insert a finished file into Pictures/ImageEdit and publish it.
+
+    Returns the MediaStore content URI, or None on failure / unsupported
+    Android versions (RELATIVE_PATH and IS_PENDING need Android 10+).
+    """
+    if sdk_int() < 29:
+        logger.warning("MediaStore album insert requires Android 10 or newer")
+        return None
+
+    media = _autoclass("android.provider.MediaStore$Images$Media")
+    columns = _autoclass("android.provider.MediaStore$MediaColumns")
+    values = _autoclass("android.content.ContentValues")()
+    values.put(columns.DISPLAY_NAME, display_name)
+    values.put(columns.MIME_TYPE, mime_type)
+    values.put(columns.RELATIVE_PATH, "Pictures/ImageEdit")
+    values.put(columns.IS_PENDING, 1)
+
+    content = resolver()
+    uri = content.insert(media.EXTERNAL_CONTENT_URI, values)
+    if uri is None:
+        logger.warning("MediaStore rejected the album insert")
+        return None
+
+    output = None
+    source = None
+    try:
+        output = content.openOutputStream(uri)
+        if output is None:
+            raise RuntimeError("MediaStore returned no output stream")
+        source = _autoclass("java.io.FileInputStream")(str(source_path))
+        _transfer(source, output)
+        output.flush()
+    except Exception:  # pragma: no cover - device/provider specific
+        logger.exception("Could not write the album image")
+        try:
+            content.delete(uri, None, None)
+        except Exception:
+            logger.debug("Could not delete the failed album entry", exc_info=True)
+        return None
+    finally:
+        if source is not None:
+            source.close()
+        if output is not None:
+            output.close()
+
+    try:
+        values.clear()
+        values.put(columns.IS_PENDING, 0)
+        content.update(uri, values, None, None)
+    except Exception:  # pragma: no cover - device/provider specific
+        logger.exception("Could not publish the album image")
+        try:
+            content.delete(uri, None, None)
+        except Exception:
+            logger.debug("Could not delete the unpublished album entry", exc_info=True)
+        return None
+    return str(uri.toString())
+
+
 def thumbnail_to_file(uri_string: str, destination: Path) -> bool:
     """Render a MediaStore thumbnail into a cache file with Java's decoder."""
     if sdk_int() < 29:

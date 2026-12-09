@@ -33,8 +33,8 @@ Requirements pinned by the tool:
 - JDK 21
 
 `android/patch_deploy.py` extends the hard-coded buildozer requirements
-(`python3,shiboken6,PySide6`) with `numpy` and `pyjnius`, and adds the media read
-permissions to the generated manifest:
+(`python3,shiboken6,PySide6`) with `numpy`, `pyjnius`, `Pillow` and `libwebp`,
+and adds the media read permissions to the generated manifest:
 
 - `READ_MEDIA_IMAGES` (Android 13+)
 - `READ_MEDIA_VISUAL_USER_SELECTED` (Android 14 partial access)
@@ -58,9 +58,15 @@ native dialogs while Android uses:
 - **Compress export** — uses the same encoder registry as desktop, including
   lossy/lossless modes and their parameters, then streams the bytes to the
   chosen destination.
+- **Save to album** — inserts a fresh file into `Pictures/ImageEdit` through
+  MediaStore (JPEG for opaque images, 8-bit PNG when transparency must survive),
+  then publishes it by clearing `IS_PENDING`. The original gallery photo is
+  never overwritten.
 
 JNI lives in `app/platform/android/` and is imported lazily; without pyjnius the
 UI falls back to the system pickers.
+
+Format-addition work is tracked in [`TODO.md`](TODO.md).
 
 ## Local usage
 
@@ -103,8 +109,9 @@ still need one device run once APK packaging resumes.
 - `opencv-contrib` (face detection), `onnxruntime` (matting) and `rawpy` (camera
   RAW) have no python-for-android recipes, so those features are expected to be
   unavailable in the APK. Qt's native formats (PNG/JPEG/BMP/WebP/GIF/TIFF/ICO/
-  SVG/TGA/WBMP) and the 16-bit PNG/TIFF writers all work; Pillow-only formats
-  (AVIF, PSD, JPEG 2000, HEIF/JXL) need an extra recipe and are not shipped yet.
+  SVG/TGA/WBMP), the 16-bit PNG/TIFF writers and Pillow's core encoders all
+  work; AVIF, JPEG 2000, HEIF and JPEG XL still need extra native recipes and
+  are tracked in `TODO.md`.
 - When the SAF picker returns a name without a suffix, the bytes are still
   encoded in the format chosen in the dialog, but the provider keeps the name
   the user typed. Saving with an explicit `.png`/`.jpg`/`.webp`/`.tif` suffix is

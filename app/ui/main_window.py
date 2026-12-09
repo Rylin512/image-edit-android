@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -29,7 +30,7 @@ from PySide6.QtWidgets import (
 
 from app import __version__
 from app.core import depth
-from app.core.codecs import encode_image, format_filter
+from app.core.codecs import default_params, encode_image, encoder_for, format_filter
 from app.core.commands import ImageOperationCommand, apply_exif, apply_image_operation
 from app.core.document import ImageDocument
 from app.core.exif import embed_exif, read_exif, supports_exif_write
@@ -364,6 +365,59 @@ class MainWindow(RecognitionMixin, QMainWindow):
         )
         return answer == QMessageBox.StandardButton.Save
 
+    def save_to_album(self) -> bool:
+        """Write a fresh copy into the system gallery (Pictures/ImageEdit)."""
+        if self._document.is_empty:
+            self.statusBar().showMessage("请先打开一张图片", 3000)
+            return False
+        if not self._profile.is_android:
+            return False
+
+        from app.platform.android import storage
+
+        if not storage.available():
+            QMessageBox.warning(self, "保存到相册", "当前构建缺少相册写入组件（pyjnius）。")
+            return False
+
+        suffix = ".png" if self._document.has_transparency else ".jpg"
+        mime = "image/png" if suffix == ".png" else "image/jpeg"
+        stem = Path(self._document.display_name).stem or "image_edit"
+        name = f"{stem}_{time.strftime('%Y%m%d_%H%M%S')}{suffix}"
+        staging = file_access.stage_file(name, prefix="image-edit-album-").with_suffix(suffix)
+
+        try:
+            if suffix == ".png":
+                encoder = encoder_for("png")
+                if encoder is None:
+                    raise ValueError("PNG 编码器不可用")
+                params = default_params(encoder, "lossless")
+                params["depth"] = "8"
+                data = encode_image(self._document.image, encoder, "lossless", params)
+                staging.write_bytes(data)
+                if self._document.exif is not None and supports_exif_write(staging):
+                    embed_exif(staging, self._document.exif)
+            elif not self._document.save(staging, update_state=False):
+                raise ValueError("JPEG 编码失败")
+
+            uri = storage.save_to_album(staging, name, mime)
+            if not uri:
+                raise ValueError("系统相册拒绝了写入请求")
+            size = staging.stat().st_size
+        except Exception as exc:  # encoder and MediaStore errors share one dialog
+            QMessageBox.warning(self, "保存到相册", f"写入相册失败：\n{exc}")
+            return False
+        finally:
+            shutil.rmtree(staging.parent, ignore_errors=True)
+
+        self._undo_stack.setClean()
+        self._document.set_modified(False)
+        self._document.set_display_name(name)
+        self._save_target = file_access.SaveTarget(display_name=name, suffix=suffix, uri=uri)
+        self.statusBar().showMessage(
+            f"已保存到相册 Pictures/ImageEdit/{name}（{format_size(size)}）", 6000
+        )
+        return True
+
     def open_image(self) -> None:
         if not self._confirm_discard():
             return
@@ -418,6 +472,13 @@ class MainWindow(RecognitionMixin, QMainWindow):
             icon_text="另存为",
             icon="save_as",
         )
+        if self._profile.is_android:
+            registry.create(
+                "file.save_album",
+                "保存到相册",
+                slot=self.save_to_album,
+                status_tip="把当前图片写入系统相册（Pictures/ImageEdit）",
+            )
         registry.create(
             "file.exit",
             "退出(&Q)",
@@ -699,6 +760,8 @@ class MainWindow(RecognitionMixin, QMainWindow):
         registry.create_menu("file", "文件(&F)", menubar)
         registry.add("file", "file.open")
         registry.add("file", "file.save", "file.save_as")
+        if self._profile.is_android:
+            registry.add("file", "file.save_album")
         registry.add("file", "file.export_size", "file.compress")
         registry.add_separator("file")
         registry.add("file", "file.exit")
@@ -1487,6 +1550,8 @@ class MainWindow(RecognitionMixin, QMainWindow):
             "view.histogram",
         ):
             self._actions.action(key).setEnabled(has_image)
+        if self._profile.is_android:
+            self._actions.action("file.save_album").setEnabled(has_image)
         if self._crop_menu_button is not None:
             self._crop_menu_button.setEnabled(has_image)
 

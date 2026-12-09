@@ -63,6 +63,15 @@ def test_mobile_toolbar_keeps_only_frequent_actions(mobile_window: MainWindow) -
     assert "向左旋转 90°" not in texts
 
 
+def test_mobile_menu_exposes_save_to_album(mobile_window: MainWindow, sample_image_path) -> None:
+    action = mobile_window.actions.action("file.save_album")
+    assert not action.isEnabled()
+
+    assert mobile_window.load_path(sample_image_path)
+
+    assert action.isEnabled()
+
+
 def test_mobile_previews_use_the_smaller_budget(mobile_window: MainWindow) -> None:
     image = QImage(4000, 3000, QImage.Format.Format_RGB32)
     image.fill(QColor("#336699"))

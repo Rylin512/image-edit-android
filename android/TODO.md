@@ -1,0 +1,55 @@
+# Android 格式与相册能力 TODO
+
+最后更新：2026-12-10
+
+用法：
+
+- 每完成一项，从「待办」删掉，并在「已完成」下记录：做了什么、日期/提交、已知缺陷、还需要什么验证。
+- 下次开对话先读本文件和 memory 里的 `image-edit-android-apk`，再继续。
+- 真机验证统一在 APK 构建恢复后进行（`Android APK` workflow 目前手动触发）。
+
+## 待办
+
+- [ ] **RAW 解码（LibRaw / rawpy）**
+  - 现状：p4a 没有 libraw / rawpy / lcms2 recipe；rawpy 的 sdist 需要 C++ 编译 LibRaw。
+  - 计划：在 `android/recipes` 下新增 libraw（链接 libjpeg/zlib）、rawpy recipe，并通过
+    `android/patch_deploy.py` 注入生成的 recipe_dir；先跑 CI 构建，再真机验证
+    CR2 / ARW / NEF / DNG。
+  - 风险：NDK C++ ABI、LibRaw 依赖、rawpy Cython 与 Python 3.14、APK 体积增长。
+- [ ] **Pillow 专属格式**
+  - AVIF / JPEG 2000 需要 libavif / openjpeg 进入 Pillow 构建；
+    HEIF / JPEG XL 需要 pillow-heif / pillow-jxl-plugin 及其原生依赖，目前都没有 p4a recipe。
+  - PSD / JPEG 2000 的读取取决于 Pillow 插件是否被编译进来。
+- [ ] **真机验证：Pillow + 保存到相册 + SAF 读写**
+  - 构建 APK 后检查：pyjnius 导入、权限弹窗、相册缩略图、content URI 打开/保存、
+    MediaStore 插入、Ctrl+S 写回。
+  - 关注 logcat 中的 `ImageEdit` 日志和 AndroidRuntime 异常。
+
+## 已完成
+
+### 2026-12-10 — 保存到相册（MediaStore insert）
+
+- 文件菜单新增「保存到相册」，写入 `Pictures/ImageEdit`，不覆盖原图。
+- 不透明图片保存 JPEG（质量 92）；带透明通道保存 8 位 PNG。
+- 成功后标记文档已保存，并把 MediaStore URI 记成当前保存目标，Ctrl+S 可写回。
+- 已知缺陷：
+  - 仅 Android 10+（`RELATIVE_PATH` / `IS_PENDING`）；旧版本会提示失败。
+  - 文件名自动加时间戳，避免重名。
+  - 真机验证待做。
+
+### 2026-12-10 — Pillow 编码后端接入
+
+- `android/patch_deploy.py` 在 buildozer requirements 中加入 `Pillow` 和 `libwebp`。
+- 现有 `codecs` 注册表会自动优先使用 Pillow 的 PNG/JPEG/WebP/TIFF 编码器；
+  桌面没有 Pillow 时行为不变。
+- 已知缺陷：
+  - APK 尚未构建验证；p4a recipe 固定 Pillow 11.3.0（其 Python 3.14 支持是 preview）。
+  - AVIF / JPEG 2000 / HEIF / JPEG XL 仍不可用（见待办）。
+  - APK 体积会增加；`libwebp` 让 Pillow 支持 WebP，Qt 仍是回退。
+
+### 2026-12-10 — 文件读写（相册 + 文件管理器 + SAF 保存）
+
+- 相册权限、MediaStore 缩略图网格、缓存复制、文件管理器回退。
+- 保存复用 `ImageDocument.save` / `codecs`，支持桌面端的格式与有损/无损参数；
+  staging 后流式写入 content URI。
+- 已知缺陷：Pillow/RAW 之外的可选格式仍缺；真机验证待做。

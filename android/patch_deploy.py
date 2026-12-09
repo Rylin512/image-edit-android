@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 OLD = '"python3,shiboken6,PySide6"'
-NEW = '"python3,shiboken6,PySide6,numpy,pyjnius"'
+NEW = '"python3,shiboken6,PySide6,numpy,pyjnius,Pillow,libwebp"'
 
 PERMISSIONS_OLD = (
     '        permissions = ", ".join(permissions)\n'
