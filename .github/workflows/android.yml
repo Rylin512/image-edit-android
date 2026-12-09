@@ -26,6 +26,13 @@ jobs:
         with:
           python-version: "3.11"
 
+      # pyside6-android-deploy refuses to run outside a virtual environment
+      # (it prompts on stdin and gets EOF in CI).
+      - name: Create a virtual environment for the deploy tool
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
