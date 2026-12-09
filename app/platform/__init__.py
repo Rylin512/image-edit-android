@@ -43,8 +43,9 @@ class PlatformProfile:
     preview_fine: int = 1400
     preview_fine_max: int = 1800
 
-    # The compute pipeline uses desktop GLSL 3.30 shaders, which Android's
-    # GLES context cannot compile. Keep it off there and use the CPU path.
+    # Compute backend: "gl" uses the desktop GLSL 3.30 shaders, "gles" requests
+    # an OpenGL ES 3.0 context and the ES shader variants.
+    gpu_backend: str = "gl"
     allow_gpu_pipeline: bool = True
     allow_gpu_viewport: bool = True
 
@@ -68,8 +69,9 @@ ANDROID_PROFILE = PlatformProfile(
     preview_coarse=640,
     preview_fine=1000,
     preview_fine_max=1280,
-    allow_gpu_pipeline=False,
-    allow_gpu_viewport=False,
+    gpu_backend="gles",
+    allow_gpu_pipeline=True,
+    allow_gpu_viewport=True,
 )
 
 

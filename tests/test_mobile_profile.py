@@ -24,8 +24,10 @@ def test_profile_environment_override(monkeypatch) -> None:
     assert detect_profile() is DESKTOP_PROFILE
 
 
-def test_android_profile_disables_the_desktop_gpu_path() -> None:
-    assert not ANDROID_PROFILE.allow_gpu
+def test_android_profile_uses_the_gles_backend() -> None:
+    assert ANDROID_PROFILE.gpu_backend == "gles"
+    assert ANDROID_PROFILE.allow_gpu
+    assert DESKTOP_PROFILE.gpu_backend == "gl"
     assert DESKTOP_PROFILE.allow_gpu
 
 
@@ -42,7 +44,9 @@ def test_mobile_window_uses_phone_defaults(mobile_window: MainWindow) -> None:
     assert mobile_window.undo_stack.undoLimit() == ANDROID_PROFILE.max_undo_steps
 
     action = mobile_window.actions.action("view.opengl")
-    assert not action.isEnabled()
+    assert action.isEnabled()
+    assert "OpenGL ES" in action.text()
+    # The headless test platform cannot create a context, so it falls back.
     assert not action.isChecked()
 
 

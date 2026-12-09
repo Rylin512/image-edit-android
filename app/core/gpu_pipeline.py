@@ -1,9 +1,15 @@
 """GPU implementations of the heavy image operations.
 
-The pipeline runs in an offscreen OpenGL 3.3 context: the source arrives as a
-texture, a fragment shader does the pixel work, and the result is read back from
-a framebuffer object. Nothing here touches the widget tree, so the same code
+The pipeline runs in an offscreen context: the source arrives as a texture, a
+fragment shader does the pixel work, and the result is read back from a
+framebuffer object. Nothing here touches the widget tree, so the same code
 serves the interactive preview and the full-resolution commit.
+
+Two backends share the shader bodies: desktop OpenGL 3.3 core, and OpenGL ES
+3.0 for Android. The ES path uploads 16-bit images as ``RGBA16F`` and needs
+``EXT_color_buffer_float`` (or the half-float variant) to render them; when the
+driver lacks that extension the 16-bit work stays on the CPU while 8-bit images
+still use the GPU.
 
 Every operation mirrors the semantics of :mod:`app.core.image_ops` and
 :mod:`app.core.filters`. The CPU implementations stay authoritative: this module
@@ -42,9 +48,37 @@ logger = logging.getLogger(__name__)
 GL_TRIANGLES = 0x0004
 GL_RGBA = 0x1908
 GL_UNSIGNED_SHORT = 0x1403
+GL_FLOAT = 0x1406
+GL_HALF_FLOAT = 0x140B
 GL_RGBA16 = 0x805B
+GL_RGBA16F = 0x881A
 MAX_BLUR_RADIUS = 8
 SOFTWARE_PLATFORMS = frozenset({"offscreen", "minimal", "vnc", "webgl"})
+
+GL_BACKEND = "gl"
+GLES_BACKEND = "gles"
+
+_GLSL_HEADER = "#version 330 core"
+_GLES_HEADER = (
+    "#version 300 es\n"
+    "precision highp float;\n"
+    "precision highp int;\n"
+    "precision highp sampler2D;"
+)
+
+
+def shader_source(source: str, backend: str) -> str:
+    """Return *source* adapted to ``backend``.
+
+    The bodies are written against GLSL 3.30 core. GLSL ES 3.00 accepts the
+    same syntax for everything used here (``in``/``out``, ``texture()``,
+    ``gl_VertexID``); only the version line and the mandatory precision
+    declarations differ.
+    """
+    if backend != GLES_BACKEND:
+        return source
+    return source.replace(_GLSL_HEADER, _GLES_HEADER, 1)
+
 
 _VERTEX = """#version 330 core
 out vec2 uv;
@@ -140,7 +174,7 @@ void main() {
 """
 
 _BLUR = _COMMON + """
-uniform vec2 step;
+uniform vec2 texel_step;
 uniform int radius;
 
 void main() {
@@ -148,7 +182,7 @@ void main() {
     vec3 total = vec3(0.0);
     for (int i = -8; i <= 8; ++i) {
         if (abs(i) <= radius) {
-            total += texture(src, origin + step * float(i)).rgb;
+            total += texture(src, origin + texel_step * float(i)).rgb;
         }
     }
     fragColor = vec4(total / float(2 * radius + 1), source_alpha());
@@ -225,44 +259,90 @@ class GpuPipeline:
         surface: QOffscreenSurface,
         context: QOpenGLContext,
         functions: QOpenGLFunctions,
+        *,
+        backend: str = GL_BACKEND,
     ) -> None:
         self._surface = surface
         self._context = context
         self._functions = functions
+        self._backend = backend
         self._programs: dict[str, QOpenGLShaderProgram] = {}
+        # Only EXT_color_buffer_float sanctions reading an RGBA16F target as
+        # GL_FLOAT. With just the half-float extension the valid read type is
+        # GL_HALF_FLOAT.
+        self._read_float32 = backend != GLES_BACKEND or self._has_extension(
+            "GL_EXT_color_buffer_float"
+        )
+        self._deep_supported = backend != GLES_BACKEND or self._supports_float_targets()
 
     # -- lifecycle -------------------------------------------------------
     @classmethod
-    def create(cls) -> GpuPipeline | None:
+    def create(cls, backend: str = GL_BACKEND) -> GpuPipeline | None:
         """Build a pipeline, or None when the machine cannot host one."""
         if QGuiApplication.platformName() in SOFTWARE_PLATFORMS:
             return None
+        if backend not in (GL_BACKEND, GLES_BACKEND):
+            raise ValueError(f"unknown GPU backend: {backend}")
         try:
+            fmt = cls.requested_format(backend)
             surface = QOffscreenSurface()
-            surface.setFormat(cls._format())
+            surface.setFormat(fmt)
             surface.create()
             if not surface.isValid():
                 return None
 
             context = QOpenGLContext()
-            context.setFormat(cls._format())
+            context.setFormat(fmt)
             if not context.create():
                 return None
+            actual = context.format()
+            if backend == GLES_BACKEND:
+                if actual.renderableType() != QSurfaceFormat.RenderableType.OpenGLES:
+                    return None
+                if (actual.majorVersion(), actual.minorVersion()) < (3, 0):
+                    return None
             if not context.makeCurrent(surface):
                 return None
-            return cls(surface, context, QOpenGLFunctions(context))
+            return cls(surface, context, QOpenGLFunctions(context), backend=backend)
         except Exception:  # pragma: no cover - driver specific
             logger.exception("Could not create the GPU pipeline")
             return None
 
     @staticmethod
-    def _format() -> QSurfaceFormat:
+    def requested_format(backend: str = GL_BACKEND) -> QSurfaceFormat:
+        """The surface format needed to host ``backend``."""
         fmt = QSurfaceFormat()
-        fmt.setVersion(3, 3)
-        # The compatibility profile keeps a default VAO, so a full-screen
-        # triangle needs no vertex buffer of its own.
-        fmt.setProfile(QSurfaceFormat.OpenGLContextProfile.CompatibilityProfile)
+        if backend == GLES_BACKEND:
+            fmt.setRenderableType(QSurfaceFormat.RenderableType.OpenGLES)
+            fmt.setVersion(3, 0)
+        else:
+            fmt.setVersion(3, 3)
+            # The compatibility profile keeps a default VAO, so a full-screen
+            # triangle needs no vertex buffer of its own.
+            fmt.setProfile(QSurfaceFormat.OpenGLContextProfile.CompatibilityProfile)
         return fmt
+
+    @property
+    def backend(self) -> str:
+        """``"gl"`` or ``"gles"``, matching the created context."""
+        return self._backend
+
+    @property
+    def supports_deep(self) -> bool:
+        """Whether 16-bit images can be rendered by this backend."""
+        return self._deep_supported
+
+    def _supports_float_targets(self) -> bool:
+        """GLES can only render RGBA16F with one of these extensions."""
+        return self._has_extension("GL_EXT_color_buffer_float") or self._has_extension(
+            "GL_EXT_color_buffer_half_float"
+        )
+
+    def _has_extension(self, name: str) -> bool:
+        try:
+            return bool(self._context.hasExtension(name.encode("ascii")))
+        except Exception:  # pragma: no cover - binding specific
+            return False
 
     # -- operations ------------------------------------------------------
     def adjust_colors(
@@ -309,12 +389,12 @@ class GpuPipeline:
         horizontal = self._render(
             _BLUR,
             image,
-            {"radius": radius, "step": QVector2D(1.0 / image.width(), 0.0)},
+            {"radius": radius, "texel_step": QVector2D(1.0 / image.width(), 0.0)},
         )
         return self._render(
             _BLUR,
             horizontal,
-            {"radius": radius, "step": QVector2D(0.0, 1.0 / image.height())},
+            {"radius": radius, "texel_step": QVector2D(0.0, 1.0 / image.height())},
         )
 
     def gaussian_blur(self, image: QImage, radius: int = 1, passes: int = 3) -> QImage:
@@ -361,9 +441,11 @@ class GpuPipeline:
         if program is not None:
             return program
         program = QOpenGLShaderProgram()
-        if not program.addShaderFromSourceCode(QOpenGLShader.Vertex, _VERTEX):
+        vertex = shader_source(_VERTEX, self._backend)
+        body = shader_source(fragment, self._backend)
+        if not program.addShaderFromSourceCode(QOpenGLShader.Vertex, vertex):
             raise RuntimeError(f"vertex shader failed: {program.log()}")
-        if not program.addShaderFromSourceCode(QOpenGLShader.Fragment, fragment):
+        if not program.addShaderFromSourceCode(QOpenGLShader.Fragment, body):
             raise RuntimeError(f"fragment shader failed: {program.log()}")
         if not program.link():
             raise RuntimeError(f"shader link failed: {program.log()}")
@@ -383,6 +465,8 @@ class GpuPipeline:
 
         self._context.makeCurrent(self._surface)
         deep = depth.is_deep(image)
+        if deep and not self._deep_supported:
+            raise RuntimeError("this GPU backend cannot render 16-bit images")
         width, height = image.width(), image.height()
         program = self._program(fragment)
 
@@ -445,49 +529,105 @@ class GpuPipeline:
         return result
 
     # -- 16-bit resources ------------------------------------------------
-    @staticmethod
-    def _texture16(image: QImage) -> QOpenGLTexture:
+    def _texture16(self, image: QImage) -> QOpenGLTexture:
         channels = depth.channels16(image)
         texture = QOpenGLTexture(QOpenGLTexture.Target.Target2D)
-        texture.setFormat(QOpenGLTexture.TextureFormat.RGBA16_UNorm)
-        texture.setSize(image.width(), image.height())
-        texture.setMipLevels(1)
-        texture.allocateStorage(
-            QOpenGLTexture.PixelFormat.RGBA,
-            QOpenGLTexture.PixelType.UInt16,
-        )
-        payloads = (
-            channels.tobytes(),
-            channels.data,
-            int(channels.ctypes.data),
-        )
-        last_error: Exception | None = None
-        for payload in payloads:
-            try:
-                texture.setData(
-                    QOpenGLTexture.PixelFormat.RGBA,
-                    QOpenGLTexture.PixelType.UInt16,
-                    payload,
-                )
-                last_error = None
-                break
-            except TypeError as exc:
-                last_error = exc
-        if last_error is not None:
-            raise RuntimeError("QOpenGLTexture rejected the 16-bit buffer") from last_error
+        if self._backend == GLES_BACKEND:
+            texture.setFormat(QOpenGLTexture.TextureFormat.RGBA16F)
+            texture.setSize(image.width(), image.height())
+            texture.setMipLevels(1)
+            texture.allocateStorage(
+                QOpenGLTexture.PixelFormat.RGBA,
+                QOpenGLTexture.PixelType.Float16,
+            )
+            texture.setData(
+                QOpenGLTexture.PixelFormat.RGBA,
+                QOpenGLTexture.PixelType.Float16,
+                self._float16_bytes(channels),
+            )
+        else:
+            texture.setFormat(QOpenGLTexture.TextureFormat.RGBA16_UNorm)
+            texture.setSize(image.width(), image.height())
+            texture.setMipLevels(1)
+            texture.allocateStorage(
+                QOpenGLTexture.PixelFormat.RGBA,
+                QOpenGLTexture.PixelType.UInt16,
+            )
+            payloads = (
+                channels.tobytes(),
+                channels.data,
+                int(channels.ctypes.data),
+            )
+            last_error: Exception | None = None
+            for payload in payloads:
+                try:
+                    texture.setData(
+                        QOpenGLTexture.PixelFormat.RGBA,
+                        QOpenGLTexture.PixelType.UInt16,
+                        payload,
+                    )
+                    last_error = None
+                    break
+                except TypeError as exc:
+                    last_error = exc
+            if last_error is not None:
+                raise RuntimeError("QOpenGLTexture rejected the 16-bit buffer") from last_error
         texture.setMinificationFilter(QOpenGLTexture.Filter.Nearest)
         texture.setMagnificationFilter(QOpenGLTexture.Filter.Nearest)
         texture.setWrapMode(QOpenGLTexture.WrapMode.ClampToEdge)
         return texture
 
     @staticmethod
-    def _framebuffer16(width: int, height: int) -> QOpenGLFramebufferObject:
+    def _float16_bytes(channels: np.ndarray) -> bytes:
+        """Convert uint16 RGBA to half floats in bounded chunks.
+
+        A full-resolution 16-bit image is large; converting it in chunks avoids
+        a second full-size float32 buffer on phones.
+        """
+        halves = np.empty(channels.shape, dtype=np.float16)
+        source = channels.reshape(-1)
+        target = halves.reshape(-1)
+        step = 1 << 20
+        for start in range(0, source.size, step):
+            chunk = source[start : start + step]
+            target[start : start + step] = chunk.astype(np.float32) * (1.0 / 65535.0)
+        return halves.tobytes()
+
+    def _framebuffer16(self, width: int, height: int) -> QOpenGLFramebufferObject:
         frame_format = QOpenGLFramebufferObjectFormat()
-        frame_format.setInternalTextureFormat(GL_RGBA16)
+        frame_format.setInternalTextureFormat(
+            GL_RGBA16F if self._backend == GLES_BACKEND else GL_RGBA16
+        )
         return QOpenGLFramebufferObject(width, height, frame_format)
 
     def _read16(self, fbo: QOpenGLFramebufferObject, width: int, height: int) -> QImage:
+        if self._backend == GLES_BACKEND:
+            if self._read_float32:
+                raw = np.empty((height, width, 4), dtype=np.float32)
+                self._read_pixels(width, height, GL_FLOAT, raw)
+                np.clip(raw, 0.0, 1.0, out=raw)
+                np.multiply(raw, 65535.0, out=raw)
+                np.rint(raw, out=raw)
+                channels = raw.astype(np.uint16)
+            else:
+                raw = np.empty((height, width, 4), dtype=np.uint16)
+                self._read_pixels(width, height, GL_HALF_FLOAT, raw)
+                channels = self._uint16_from_float16(raw.view(np.float16))
+            return depth.from_channels16(np.ascontiguousarray(np.flipud(channels)))
+
         raw = np.empty((height, width, 4), dtype=np.uint16)
+        self._read_pixels(width, height, GL_UNSIGNED_SHORT, raw)
+        return depth.from_channels16(np.ascontiguousarray(np.flipud(raw)))
+
+    def _read_pixels(
+        self,
+        width: int,
+        height: int,
+        pixel_type: int,
+        raw: np.ndarray,
+    ) -> None:
+        while self._functions.glGetError() != 0:
+            pass  # drain stale errors so the read can be checked
         last_error: Exception | None = None
         for target in (raw.data, raw, int(raw.ctypes.data)):
             try:
@@ -497,7 +637,7 @@ class GpuPipeline:
                     width,
                     height,
                     GL_RGBA,
-                    GL_UNSIGNED_SHORT,
+                    pixel_type,
                     target,
                 )
                 last_error = None
@@ -505,5 +645,21 @@ class GpuPipeline:
             except TypeError as exc:  # binding differences between PySide6 builds
                 last_error = exc
         if last_error is not None:
-            raise RuntimeError("glReadPixels rejected the 16-bit buffer") from last_error
-        return depth.from_channels16(np.ascontiguousarray(np.flipud(raw)))
+            raise RuntimeError("glReadPixels rejected the pixel buffer") from last_error
+        if self._functions.glGetError() != 0:
+            raise RuntimeError("glReadPixels failed")
+
+    @staticmethod
+    def _uint16_from_float16(halves: np.ndarray) -> np.ndarray:
+        """Scale half floats back to uint16 in bounded chunks."""
+        out = np.empty(halves.shape, dtype=np.uint16)
+        source = halves.reshape(-1)
+        target = out.reshape(-1)
+        step = 1 << 20
+        for start in range(0, source.size, step):
+            chunk = source[start : start + step].astype(np.float32)
+            np.clip(chunk, 0.0, 1.0, out=chunk)
+            np.multiply(chunk, 65535.0, out=chunk)
+            np.rint(chunk, out=chunk)
+            target[start : start + step] = chunk.astype(np.uint16)
+        return out

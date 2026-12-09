@@ -141,7 +141,10 @@ class MainWindow(RecognitionMixin, QMainWindow):
         # usable. Platforms whose OpenGL is GLES-only skip the probe entirely.
         saved_gpu = self._settings.value("view/opengl", True, type=bool)
         prefer_gpu = bool(saved_gpu) and self._profile.allow_gpu_pipeline
-        self._pipeline = ImagePipeline(prefer_gpu=prefer_gpu)
+        self._pipeline = ImagePipeline(
+            prefer_gpu=prefer_gpu,
+            gpu_backend=self._profile.gpu_backend,
+        )
 
         self._build_actions()
         self._build_menus()
@@ -798,14 +801,17 @@ class MainWindow(RecognitionMixin, QMainWindow):
         bar.addPermanentWidget(self._zoom_label)
 
     def _apply_platform_policy(self) -> None:
-        """Disable features the current platform cannot provide safely."""
-        if not self._profile.allow_gpu:
-            action = self._actions.action("view.opengl")
-            action.blockSignals(True)
-            action.setChecked(False)
-            action.blockSignals(False)
-            action.setEnabled(False)
-            action.setToolTip("当前平台使用软件渲染：Android 的 GLES 无法编译桌面 GLSL 着色器")
+        """Adjust features that depend on the platform's GPU stack."""
+        action = self._actions.action("view.opengl")
+        if self._profile.allow_gpu:
+            name = "OpenGL ES" if self._profile.gpu_backend == "gles" else "OpenGL"
+            action.setText(f"硬件加速显示 ({name})")
+            return
+        action.blockSignals(True)
+        action.setChecked(False)
+        action.blockSignals(False)
+        action.setEnabled(False)
+        action.setToolTip("当前平台不支持 GPU 计算管线，已使用软件渲染")
 
     def _connect_signals(self) -> None:
         self._document.imageChanged.connect(self._on_image_changed)
@@ -1332,7 +1338,9 @@ class MainWindow(RecognitionMixin, QMainWindow):
         self.statusBar().showMessage("当前环境不支持 OpenGL，已保持软件渲染", 5000)
 
     def _acceleration_name(self) -> str:
-        return "OpenGL" if self._pipeline.gpu_active else "软件渲染"
+        if not self._pipeline.gpu_active:
+            return "软件渲染"
+        return "OpenGL ES" if self._pipeline.gpu_backend == "gles" else "OpenGL"
 
     def _show_about(self) -> None:
         QMessageBox.about(

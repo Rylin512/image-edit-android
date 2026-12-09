@@ -14,7 +14,7 @@ import logging
 from PySide6.QtGui import QImage
 
 from app.core import depth, filters, image_ops
-from app.core.gpu_pipeline import GpuPipeline
+from app.core.gpu_pipeline import GL_BACKEND, GpuPipeline
 from app.core.image_ops import MOSAIC_BLOCK
 
 logger = logging.getLogger(__name__)
@@ -23,8 +23,8 @@ logger = logging.getLogger(__name__)
 class ImagePipeline:
     """Routes heavy image work to the GPU when one is usable."""
 
-    def __init__(self, prefer_gpu: bool = True) -> None:
-        self._gpu = GpuPipeline.create() if prefer_gpu else None
+    def __init__(self, prefer_gpu: bool = True, *, gpu_backend: str = GL_BACKEND) -> None:
+        self._gpu = GpuPipeline.create(backend=gpu_backend) if prefer_gpu else None
         self._gpu_enabled = self._gpu is not None
         if prefer_gpu and self._gpu is None:
             logger.info("GPU pipeline unavailable; using the software pipeline")
@@ -37,6 +37,16 @@ class ImagePipeline:
     def gpu_active(self) -> bool:
         return self._gpu_enabled
 
+    @property
+    def gpu_backend(self) -> str | None:
+        """The live backend (``"gl"`` / ``"gles"``) or None without a context."""
+        return None if self._gpu is None else self._gpu.backend
+
+    @property
+    def gpu_supports_deep(self) -> bool:
+        """Whether the live backend can render 16-bit images."""
+        return self._gpu is not None and self._gpu.supports_deep
+
     def set_gpu_enabled(self, enabled: bool) -> bool:
         """Turn the GPU path on or off; returns the state now in force."""
         self._gpu_enabled = bool(enabled) and self._gpu is not None
@@ -44,7 +54,7 @@ class ImagePipeline:
 
     # -- dispatching -----------------------------------------------------
     def _call(self, gpu_method, cpu_method, *args, deep_ok: bool = True, **kwargs):
-        if args and depth.is_deep(args[0]) and not deep_ok:
+        if args and depth.is_deep(args[0]) and (not deep_ok or not self.gpu_supports_deep):
             return cpu_method(*args, **kwargs)
         if self._gpu_enabled and self._gpu is not None:
             try:

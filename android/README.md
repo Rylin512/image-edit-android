@@ -13,8 +13,10 @@ the shared code gets its mobile profile:
   dataclass, so the same changes can be merged back into the desktop repository
 - Android gets a compact toolbar, phone-sized window, shallower undo stack and
   smaller live previews
-- the OpenGL compute path stays off on Android: its GLSL 3.30 shaders cannot be
-  compiled by the GLES context, so the CPU pipeline runs instead
+- the compute pipeline has an OpenGL ES 3.0 backend: the same shader bodies are
+  compiled with an ES header, 16-bit images travel as `RGBA16F` textures and
+  framebuffers (requires `EXT_color_buffer_float` or the half-float variant), and
+  the canvas viewport uses Qt's GLES context
 
 Touch gestures, hit-target sizing, Android file access (SAF) and optional
 feature degradation are the next phases.
@@ -53,6 +55,10 @@ python scripts/launch.py    # or: python -m app
 
 - Qt Widgets runs on Android but is not designed for touch; the UI still needs a
   compact/touch pass.
+- 16-bit GPU rendering on Android needs `EXT_color_buffer_float` or
+  `EXT_color_buffer_half_float`. Without it, 16-bit images take the CPU path
+  while 8-bit images still use the GPU. `RGBA16F` also has a 10-bit mantissa, so
+  16-bit GPU output is not bit-exact with the CPU path.
 - `opencv-contrib` (face detection), `onnxruntime` (matting) and `rawpy` (camera
   RAW) have no python-for-android recipes, so those features are expected to be
   unavailable in the APK.
