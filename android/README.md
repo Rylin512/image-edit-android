@@ -51,6 +51,21 @@ Desktop usage is unchanged:
 python scripts/launch.py    # or: python -m app
 ```
 
+## Device validation
+
+The compute path was exercised directly on the development phone's GPU
+(Qualcomm Adreno 830, OpenGL ES 3.2) through a raw EGL probe, without PySide6:
+
+- all eight ES shaders (vertex + seven fragment) compiled and linked
+- RGBA8 framebuffer round-trip OK
+- RGBA16F framebuffer round-trip OK with both `GL_FLOAT` and `GL_HALF_FLOAT`
+  readback
+- `EXT_color_buffer_float` and `EXT_color_buffer_half_float` are both present
+
+This validates the driver, the shader conversion and the texture formats. The
+Qt wrappers (`QOffscreenSurface`, `QOpenGLTexture`, `QOpenGLFramebufferObject`)
+still need one device run once APK packaging resumes.
+
 ## Known limitations
 
 - Qt Widgets runs on Android but is not designed for touch; the UI still needs a
