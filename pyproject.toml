@@ -1,0 +1,71 @@
+[project]
+name = "image-edit"
+dynamic = ["version"]
+description = "Extensible PySide6 desktop image editor foundation"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "PySide6>=6.7.0",
+    "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+formats = [
+    "Pillow>=11.3",
+]
+raw = [
+    "rawpy>=0.21",
+]
+faces = [
+    "opencv-contrib-python-headless>=4.8",
+]
+models = [
+    "onnxruntime>=1.17",
+]
+all = [
+    "Pillow>=11.3",
+    "rawpy>=0.21",
+    "opencv-contrib-python-headless>=4.8",
+    "onnxruntime>=1.17",
+]
+dev = [
+    "black==26.10.1",
+    "ruff==0.17.2",
+    "pytest>=8.0",
+]
+build = [
+    "pyinstaller>=6.16",
+]
+
+[project.gui-scripts]
+image-edit = "app.main:main"
+
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.setuptools.dynamic]
+version = {attr = "app.__version__"}
+
+[tool.setuptools.package-data]
+app = ["resources/*.png", "resources/*.ico", "resources/models/*.onnx"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+timeout = 120
+
+[tool.black]
+line-length = 100
+target-version = ["py312"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["packaging"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
