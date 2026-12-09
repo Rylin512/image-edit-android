@@ -66,9 +66,13 @@ jobs:
 
       - name: Download Android wheels
         run: |
-          curl -fL --retry 3 --retry-delay 5 -o "$RUNNER_TEMP/pyside6-android.whl" \
+          # Keep the original wheel filenames: pyside6-android-deploy reads
+          # the ABI from the filename.
+          curl -fL --retry 3 --retry-delay 5 \
+            -o "$RUNNER_TEMP/pyside6-6.12.1-cp310-abi3-android_aarch64.whl" \
             "https://download.qt.io/official_releases/QtForPython/pyside6/pyside6-6.12.1-6.12.1-cp310-abi3-android_aarch64.whl"
-          curl -fL --retry 3 --retry-delay 5 -o "$RUNNER_TEMP/shiboken6-android.whl" \
+          curl -fL --retry 3 --retry-delay 5 \
+            -o "$RUNNER_TEMP/shiboken6-6.12.1-cp310-abi3-android_aarch64.whl" \
             "https://download.qt.io/official_releases/QtForPython/shiboken6/shiboken6-6.12.1-6.12.1-cp310-abi3-android_aarch64.whl"
 
       - name: Allow numpy in buildozer requirements
@@ -78,8 +82,8 @@ jobs:
         run: |
           pyside6-android-deploy \
             --name ImageEdit \
-            --wheel-pyside="$RUNNER_TEMP/pyside6-android.whl" \
-            --wheel-shiboken="$RUNNER_TEMP/shiboken6-android.whl" \
+            --wheel-pyside="$RUNNER_TEMP/pyside6-6.12.1-cp310-abi3-android_aarch64.whl" \
+            --wheel-shiboken="$RUNNER_TEMP/shiboken6-6.12.1-cp310-abi3-android_aarch64.whl" \
             --ndk-path="$ANDROID_SDK_ROOT/ndk/28.2.13676358" \
             --sdk-path="$ANDROID_SDK_ROOT" \
             --verbose

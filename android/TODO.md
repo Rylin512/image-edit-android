@@ -10,19 +10,22 @@
 
 ## 当前进行中（下次先看这里）
 
-- **APK 构建 run `48377634711`**
-  - commit `86fd7b7`，2026-12-10 02:45 CST 触发
-  - https://github.com/Rylin512/image-edit-android/actions/runs/48377634711
-  - 下次先执行：`gh run view 48377634711 -R Rylin512/image-edit-android`
-  - 如果成功：`gh run download 48377634711 -R Rylin512/image-edit-android -n image-edit-android-debug`，
+- **APK 构建历史**
+  - run `48377634711`（commit `86fd7b7`）失败：工作流把下载的 wheel 改名成
+    `pyside6-android.whl`，`pyside6-android-deploy` 需要从 wheel 文件名里解析
+    `aarch64`，因此报错 “PySide wheel corrupted. Wheel name should end with platform name”。
+  - 已修复 `.github/workflows/android.yml`：保留原始 wheel 文件名后再传给
+    `--wheel-pyside` / `--wheel-shiboken`。修复后重新触发了一次构建。
+  - 下次先执行：`gh run list -R Rylin512/image-edit-android --workflow "Android APK" --limit 3`
+    找到最新 run。
+  - 成功 → `gh run download <run-id> -R Rylin512/image-edit-android -n image-edit-android-debug`，
     然后按下面的「真机验证」项测试。
-  - 如果失败：`gh run view 48377634711 -R Rylin512/image-edit-android --log-failed`。
-    优先检查：
+  - 失败 → `gh run view <run-id> -R Rylin512/image-edit-android --log-failed`。优先检查：
     1. `pyjnius` / `Pillow` / `libwebp` / `numpy` 在 CPython 3.14 下的编译
     2. `android/patch_deploy.py` 的两个 patch 是否匹配 PySide6 6.12.1 的实际源码
     3. manifest 里三个媒体权限是否生效
-- **桌面 CI run `48377525005`**（同一 commit `86fd7b7`）：触发时进行中，下次一并确认是否全绿。
-- 2026-12-10 凌晨用户去睡觉，监控暂停；构建在 GitHub 上继续，回来后再处理失败/下载。
+- **桌面 CI run `48377525005`**（commit `86fd7b7`）：触发时进行中，下次一并确认是否全绿。
+- 2026-12-10 凌晨用户去睡觉；已留 15 分钟一次的轻量监控，构建结束后记录结果。
 
 ## 待办
 
