@@ -14,8 +14,12 @@
   - run `48377634711`（commit `86fd7b7`）失败：工作流把下载的 wheel 改名成
     `pyside6-android.whl`，`pyside6-android-deploy` 需要从 wheel 文件名里解析
     `aarch64`，因此报错 “PySide wheel corrupted. Wheel name should end with platform name”。
-  - 已修复 `.github/workflows/android.yml`：保留原始 wheel 文件名后再传给
-    `--wheel-pyside` / `--wheel-shiboken`。修复后重新触发了一次构建。
+  - 修复：保留原始 wheel 文件名（commit `705749f`）。
+  - run `48378982015`（commit `705749f`）失败：buildozer 1.6 只认
+    `<sdk>/tools/bin/sdkmanager`，runner 的 sdkmanager 在 `cmdline-tools/latest/bin`，
+    于是报 “sdkmanager is not installed”。
+  - 修复：工作流新增兼容软链 `tools/bin`、`tools/lib` → `cmdline-tools/latest/...`，
+    修复后重新触发。
   - 下次先执行：`gh run list -R Rylin512/image-edit-android --workflow "Android APK" --limit 3`
     找到最新 run。
   - 成功 → `gh run download <run-id> -R Rylin512/image-edit-android -n image-edit-android-debug`，

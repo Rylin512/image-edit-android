@@ -54,6 +54,19 @@ jobs:
             "ndk;28.2.13676358"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
 
+      - name: Expose sdkmanager at the legacy SDK path
+        run: |
+          # buildozer 1.6 and python-for-android look for tools/bin/sdkmanager,
+          # while current SDK images ship cmdline-tools/latest/bin.
+          SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          CMDLINE="$SDK_ROOT/cmdline-tools/latest"
+          if [ -d "$CMDLINE" ] && [ ! -e "$SDK_ROOT/tools/bin" ]; then
+            sudo mkdir -p "$SDK_ROOT/tools"
+            sudo ln -s "$CMDLINE/bin" "$SDK_ROOT/tools/bin"
+            sudo ln -s "$CMDLINE/lib" "$SDK_ROOT/tools/lib"
+          fi
+          ls -l "$SDK_ROOT/tools/bin/sdkmanager"
+
       - name: Install Qt runtime libraries for host tooling
         run: |
           sudo apt-get update
