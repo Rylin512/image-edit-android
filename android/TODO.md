@@ -23,8 +23,11 @@
     `build-tools;38.0.0rc1` 当成最新稳定版去安装，`sdkmanager` 报
     “Failed to find package”（预览包需要 `--channel=3`）。
   - 修复：`android/patch_deploy.py` 给已安装的 buildozer 打补丁，过滤
-    rc/alpha/beta 版本的 build-tools；工作流预装 `buildozer==1.6.0` 以便补丁生效。
-    修复后重新触发。
+    rc/alpha/beta 版本的 build-tools；工作流预装 `buildozer==1.6.0` 以便补丁生效（commit `cfb2c23`）。
+  - run `48383487392`（commit `cfb2c23`）失败：进入 p4a 编译后，`libffi` 的
+    `autogen.sh` 报 `possibly undefined macro: LT_SYS_SYMBOL_USCORE`，缺少
+    `libltdl-dev`。
+  - 修复：工作流安装 `automake autoconf libtool libltdl-dev libffi-dev`，修复后重新触发。
   - 下次先执行：`gh run list -R Rylin512/image-edit-android --workflow "Android APK" --limit 3`
     找到最新 run。
   - 成功 → `gh run download <run-id> -R Rylin512/image-edit-android -n image-edit-android-debug`，

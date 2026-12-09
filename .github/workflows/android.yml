@@ -67,10 +67,15 @@ jobs:
           fi
           ls -l "$SDK_ROOT/tools/bin/sdkmanager"
 
-      - name: Install Qt runtime libraries for host tooling
+      - name: Install host build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1
+          # libegl/libgl et al. are for the host PySide6 tooling;
+          # automake/autoconf/libtool/libltdl-dev are needed by p4a's libffi
+          # recipe (LT_SYS_SYMBOL_USCORE comes from libltdl-dev).
+          sudo apt-get install -y \
+            libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1 \
+            automake autoconf libtool libltdl-dev libffi-dev
 
       - name: Install PySide6 deployment tooling
         run: |
