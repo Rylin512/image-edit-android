@@ -91,8 +91,11 @@ Termux 自己的 `logcat` 只能看到 Termux 的日志（Android 按 UID 过滤
   启动、相册缩略图、打开大图（Pillow）、双击放大/回适应窗口、
   「更多」扁平菜单的叶子动作、保存到相册（MediaStore）。
 - 待验证（2026-12-10 夜间修复的新 CI 包）：相册选择器上下滚动、人脸检测框位置、
-  自动抠图预览对齐、WebP 另存为，以及上一轮遗留的双指缩放（adb 难以注入多点触控）、
-  另存为（SAF）、裁剪应用、文字/识别面板。
+  自动抠图预览对齐、WebP 另存为、返回键/菜单键，以及上一轮遗留的双指缩放
+  （adb 难以注入多点触控）、另存为（SAF）、裁剪应用、文字/识别面板。
+  新包：run `48480349048`（commit `86bb601`），artifact
+  `image-edit-android-debug`（306.9 MB，arm64-v8a，debug 签名）；已确认
+  `FaceBridge` 进入 `classes4.dex`。装包前先 `adb uninstall`。
 - 注意：run `48468611123` 的 artifact 用的是 r28c libc++，启动会闪退，已过时。
 - 已知未完成：onnxruntime（没有它，`.onnx` 模型打包也没用）、RAW、Pillow 专属格式；
   `tests/` 等开发文件仍被打进 APK；每次构建 keystore 不同。

@@ -30,7 +30,13 @@
     走正常关闭流程（保留未保存提示）；MENU 硬件键打开「更多」菜单。
   - 本地验证：`321 passed / 11 skipped`，black/ruff 通过；Java 桥接类已用
     SDK 35 的 `android.jar` 通过 `javac` 编译检查。
-  - **尚未真机验证**：相册滚动、人脸检测、抠图对齐、WebP 另存为。
+  - **新 CI 包已构建成功**：run `48480349048`（commit `86bb601`），artifact
+    `image-edit-android-debug`（306,873,608 字节，arm64-v8a，debug 签名）。
+    下载：`gh run download 48480349048 -R Rylin512/image-edit-android -n image-edit-android-debug`
+    已校验：`FaceBridge` 在 `classes4.dex`，`libc++_shared.so` 含 `__hash_memory`，
+    媒体权限齐全；`private.tar` 内含新的 navigation / face_detection / main_window。
+  - **尚未真机验证**：相册滚动、人脸检测、抠图对齐、WebP 另存为、返回键
+    （adb 已断开，重新连接后先卸载旧包再安装）。
 - **2026-12-10 傍晚的真机回归结果（本地构建包，全部修复已进 main）：**
   - 已通过：启动、相册缩略图、打开 4096×3072 JPEG（Pillow）、16 位画布、
     自动增强、双击放大/再双击回适应窗口、「更多」菜单与叶子动作（关于对话框）、
