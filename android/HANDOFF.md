@@ -127,6 +127,12 @@ Termux 自己的 `logcat` 只能看到 Termux 的日志（Android 按 UID 过滤
 - 已验证（2026-12-10 夜间，build `028a1a4`）：相册选择器上下滚动、人脸检测框、
   人脸面板按钮映射、自动抠图预览对齐、SAF 另存为 JPEG/WebP（文件非 0、格式正确）、
   WebP 默认质量 92。
+- 已验证（build `537dec4`）：HEIC 与 AVIF 通过 Android `ImageDecoder` 打开
+  （`via android`）。libheif 的 `example.heic` 在 vivo 平台解码器上报
+  `invalid input`，换成本地生成的标准 8-bit HEVC HEIC 即可正常打开。
+  同一包上 MENU 硬件键能打开「更多」菜单；`ACTION_VIEW` 冷启动能把
+  content URI 图片直接送进编辑器（`image-edit-share-*`）。返回键在
+  onKeyDown 补丁下不再弹 p4a toast，监听器注册问题已在 `4aa00d9` 修复。
 - 待验证（最终包 run `48570893048`，commit `537dec4`，306.9 MB）：返回键、
   MENU 键、从相册/其他应用「分享 / 打开方式」进入编辑器、HEIC/AVIF 打开，
   以及上一轮遗留的双指缩放（adb 难以注入多点触控）、裁剪应用、文字/识别面板。

@@ -81,8 +81,19 @@
     `classes4.dex` 含 `FaceBridge`；`private.tar` 含
     intents/image_decoder/back_listener/navigation；libc++ 含 `__hash_memory`；
     debug 签名正常。
-  - **尚未真机验证（新包）**：返回键、MENU 键、系统照片选择器、从其他应用
-    分享或「打开方式」进入编辑器、HEIC/AVIF 打开、双指缩放、裁剪应用、
+  - **已真机验证（build `537dec4`）**：
+    - HEIC 与 AVIF 均可通过 Android `ImageDecoder` 打开（日志 `via android`，
+      分别为 1172×1600 / 800×533）。libheif 的 `example.heic` 在该 ROM 的
+      平台解码器上报 `invalid input`（样本 profile 不受支持）；用本地
+      pillow-heif 生成的 8-bit HEVC Main 样本正常。
+    - MENU 硬件键（`input keyevent 82`）能打开「更多」菜单。
+    - 用 `am start -a android.intent.action.VIEW -d content://... -t image/jpeg
+      --grant-read-uri-permission` 冷启动可把图片直接送入编辑器
+      （日志 `image-edit-share-*`）。
+    - 返回键在只打了 p4a onKeyDown 补丁、监听器尚未注册时会直接退出
+      （不再弹 p4a 的 toast），说明按键拦截已解除。
+  - **尚未真机验证（新包 `4aa00d9`）**：返回键的会话取消/主界面关闭（监听器已修
+    类加载器）、系统照片选择器、运行中收到新分享 Intent、双指缩放、裁剪应用、
     文字/识别面板。
 - **2026-12-10 傍晚的真机回归结果（本地构建包，全部修复已进 main）：**
   - 已通过：启动、相册缩略图、打开 4096×3072 JPEG（Pillow）、16 位画布、
