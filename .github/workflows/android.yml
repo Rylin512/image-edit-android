@@ -101,9 +101,9 @@ jobs:
 
       - name: Pin and patch python-for-android
         run: |
-          # The Qt bootstrap activity swallows onActivityResult, so Qt's SAF
-          # dialog never receives the picker result. Pin the p4a revision the
-          # deploy tool expects and forward the result to QtActivity.
+          # The Qt bootstrap activity swallows onActivityResult (SAF dialogs
+          # hang) and has no onBackPressed hook (some ROMs ignore predictive
+          # back). Pin the p4a revision the deploy tool expects and patch both.
           P4A_DIR="$RUNNER_TEMP/python-for-android"
           git clone -q --branch v2026.05.09 --depth 1 \
             https://github.com/kivy/python-for-android.git "$P4A_DIR"

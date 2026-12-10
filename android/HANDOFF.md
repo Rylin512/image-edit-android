@@ -75,9 +75,13 @@ Termux 自己的 `logcat` 只能看到 Termux 的日志（Android 按 UID 过滤
    不会给 Qt 发送 `Qt.Key_Back`；只写 `keyPressEvent`/事件过滤器时，返回键会被
    系统接管（真机表现为「再按一次退出」）。`app/platform/android/back_callback.py`
    注册 `OnBackInvokedCallback`，`android/extra_manifest_application.xml` 打开
-   `enableOnBackInvokedCallback`。`navigation.py` 的过滤器仍负责硬件键盘和老系统，
-   两者共用同一套顺序：「弹出菜单 → 对话框 → 裁剪/文字/识别会话 → 主窗口关闭」。
-   MENU 硬件键打开「更多」菜单。改这里后跑 `tests/test_android_navigation.py`。
+   `enableOnBackInvokedCallback`。**部分 ROM（vivo Android 17）即使 manifest 打开
+   标志也不派发该回调**，系统仍打印 `OnBackInvokedCallback is not enabled`；
+   因此 `patch_p4a.py` 还给 `PythonActivity` 注入 `BackPressedListener` 和
+   `onBackPressed` 覆盖，`back_listener.py` 注册它。两条路径共用
+   `navigation.py` 的顺序：「弹出菜单 → 对话框 → 裁剪/文字/识别会话 → 主窗口关闭」。
+   MENU 硬件键打开「更多」菜单。改这里后跑 `tests/test_android_navigation.py`
+   和 `tests/test_patch_p4a.py`。
 8. **人脸检测**：APK 不带 OpenCV/onnxruntime，内置启发式检测器在真实人像上
    基本不可用。Android 端改用 `android.media.FaceDetector`：pyjnius 无法把
    Java `Face[]` 回传给 Python，所以 `android/java/.../FaceBridge.java` 在 Java

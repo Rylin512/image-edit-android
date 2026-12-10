@@ -113,11 +113,18 @@ def install(app: QApplication) -> AndroidNavigationFilter:
     handler = AndroidNavigationFilter(app)
     app.installEventFilter(handler)
     if sys.platform == "android":
+        handler._native_callback = None
+        handler._legacy_listener = None
         try:
             from app.platform.android import back_callback
 
             handler._native_callback = back_callback.register(handler.dispatch_back)
         except Exception:  # pragma: no cover - activity/API specific
-            logger.exception("Could not register the Android back callback")
-            handler._native_callback = None
+            logger.exception("Could not register the predictive-back callback")
+        try:
+            from app.platform.android import back_listener
+
+            handler._legacy_listener = back_listener.register(handler.dispatch_back)
+        except Exception:  # pragma: no cover - APK built without the p4a patch
+            logger.exception("Could not register the onBackPressed listener")
     return handler

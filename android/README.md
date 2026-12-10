@@ -84,9 +84,11 @@ The hardware Back key dismisses the open popup or dialog first, then cancels
 the current crop/text/recognition session, and only closes the window from the
 root screen (with the usual unsaved-changes prompt). Android 13+ routes the
 back gesture through `OnBackInvokedDispatcher`, so the app registers an
-`OnBackInvokedCallback` and enables `android:enableOnBackInvokedCallback`;
-the Qt key filter remains for hardware keyboards and older releases. A
-hardware MENU key opens the **更多** menu.
+`OnBackInvokedCallback` and enables `android:enableOnBackInvokedCallback`.
+Some ROMs do not dispatch that callback anyway, so the p4a patch also exposes
+a `BackPressedListener` hook that Python registers; the Qt key filter remains
+for hardware keyboards and older releases. A hardware MENU key opens the
+**更多** menu.
 
 ## File access
 

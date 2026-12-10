@@ -30,7 +30,10 @@
     走正常关闭流程（保留未保存提示）；MENU 硬件键打开「更多」菜单。
     Android 13+ 的预测性返回不经过 `Qt.Key_Back`，所以另加
     `app/platform/android/back_callback.py` 注册 `OnBackInvokedCallback`，并在
-    manifest 注入 `android:enableOnBackInvokedCallback="true"`。
+    manifest 注入 `android:enableOnBackInvokedCallback="true"`。部分 ROM
+    （如 vivo Android 17）仍不派发该回调，因此 `patch_p4a.py` 还给
+    `PythonActivity` 加了 `onBackPressed` 监听钩子，由
+    `app/platform/android/back_listener.py` 注册。
   - **另存为/文件管理器 SAF 卡死**：p4a 的 Qt `PythonActivity.onActivityResult`
     没有调用 `super`，Qt 的文件对话框永远收不到 SAF 结果，应用卡在模态循环。
     workflow 现在固定 p4a `v2026.05.09`，用 `android/patch_p4a.py` 注入
@@ -123,7 +126,9 @@
   对话框，再取消裁剪/文字/识别会话；在主界面触发正常关闭（含未保存提示）。
   MENU 键打开紧凑工具栏的「更多」菜单。Android 13+ 另注册
   `OnBackInvokedCallback`（预测性返回不发送 `Qt.Key_Back`），manifest 打开
-  `enableOnBackInvokedCallback`。新增 `tests/test_android_navigation.py`。
+  `enableOnBackInvokedCallback`；对不派发该回调的 ROM，p4a 补丁新增
+  `BackPressedListener`/`onBackPressed` 钩子。新增
+  `tests/test_android_navigation.py`。
 - SAF 另存为卡死：p4a 的 Qt `PythonActivity` 覆盖 `onActivityResult` 时没有调用
   `super`。workflow 固定 p4a `v2026.05.09` 并用 `android/patch_p4a.py` 补上
   `super.onActivityResult`；`patch_deploy.py` 写入 `p4a.source_dir`。

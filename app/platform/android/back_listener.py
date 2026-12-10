@@ -1,0 +1,47 @@
+"""Legacy Back hook on p4a's PythonActivity.
+
+Some Android 13+ builds (vivo's Android 17, for instance) do not dispatch
+``OnBackInvokedCallback`` even when the manifest opts in. Qt has no
+``onBackPressed`` override, so the activity would finish without the app
+seeing the key.
+
+``android/patch_p4a.py`` adds a ``BackPressedListener`` hook to the p4a
+``PythonActivity``; this module implements it and forwards to the same
+navigation filter used by the predictive-back callback.
+"""
+
+from __future__ import annotations
+
+import logging
+
+from jnius import PythonJavaClass, java_method
+from PySide6.QtCore import QTimer
+
+logger = logging.getLogger(__name__)
+
+
+class _BackPressedListener(PythonJavaClass):
+    __javainterfaces__ = ["org/kivy/android/PythonActivity$BackPressedListener"]
+
+    def __init__(self, handler) -> None:
+        self._handler = handler
+        super().__init__()
+
+    @java_method("()Z")
+    def onBackPressed(self) -> bool:
+        try:
+            QTimer.singleShot(0, self._handler)
+        except Exception:  # pragma: no cover - shutdown timing
+            logger.exception("Could not dispatch the Android onBackPressed hook")
+        return True
+
+
+def register(handler):
+    """Register ``handler`` on PythonActivity; returns the listener to keep alive."""
+    from jnius import autoclass
+
+    activity_class = autoclass("org.kivy.android.PythonActivity")
+    listener = _BackPressedListener(handler)
+    activity_class.registerBackPressedListener(listener)
+    logger.info("Registered the Android onBackPressed listener")
+    return listener
