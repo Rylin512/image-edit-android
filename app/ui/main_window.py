@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QToolBar,
     QToolButton,
+    QWidget,
 )
 
 from app import __version__
@@ -845,6 +846,7 @@ class MainWindow(RecognitionMixin, QMainWindow):
             self._actions.add_to_toolbar(toolbar, "image.auto", "image.mosaic")
             toolbar.addSeparator()
             self._actions.add_to_toolbar(toolbar, "view.zoom_out", "view.zoom_in", "view.fit")
+            self._add_overflow_menu(toolbar)
             self.addToolBar(toolbar)
             return
 
@@ -891,6 +893,40 @@ class MainWindow(RecognitionMixin, QMainWindow):
         button.setToolTip("选择常用裁剪比例")
         toolbar.addWidget(button)
         self._crop_menu_button = button
+
+    def _add_overflow_menu(self, toolbar: QToolBar) -> None:
+        """An on-screen entry point for the actions the phone layout trims.
+
+        Android turns ``QMenuBar`` into an options menu, which devices without
+        a MENU key cannot open, so the compact toolbar gets a menu button that
+        offers the same menu tree.
+        """
+        popup = QMenu(self)
+        for key in ("file", "edit", "image", "view", "help"):
+            popup.addMenu(self._clone_menu(self._actions.menu(key), popup))
+
+        button = QToolButton(toolbar)
+        button.setObjectName("overflow_menu_button")
+        button.setIcon(make_icon("menu"))
+        button.setIconSize(QSize(22, 22))
+        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        button.setMenu(popup)
+        button.setToolTip("更多操作")
+        toolbar.addWidget(button)
+
+    def _clone_menu(self, source: QMenu, parent: QWidget) -> QMenu:
+        """Copy a menu tree while sharing the underlying ``QAction`` objects."""
+        clone = QMenu(source.title(), parent)
+        for action in source.actions():
+            submenu = action.menu()
+            if submenu is not None:
+                clone.addMenu(self._clone_menu(submenu, clone))
+            elif action.isSeparator():
+                clone.addSeparator()
+            else:
+                clone.addAction(action)
+        return clone
 
     def _build_status_bar(self) -> None:
         self._cursor_label = QLabel("")

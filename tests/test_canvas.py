@@ -6,6 +6,7 @@ from PySide6.QtGui import QColor, QImage, QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton
 
+from app.platform import ANDROID_PROFILE
 from app.ui.canvas import CanvasView
 
 
@@ -245,3 +246,22 @@ def test_clear_image(qapp: QApplication) -> None:
     assert not canvas.has_image
     assert canvas.zoom_factor == 0.0
     canvas.deleteLater()
+
+
+def test_touch_double_tap_toggles_between_zoom_and_fit(qapp: QApplication) -> None:
+    canvas = CanvasView(profile=ANDROID_PROFILE)
+    canvas.resize(600, 400)
+    canvas.set_image(make_image())
+    canvas.show()
+    qapp.processEvents()
+    settle(canvas)
+    fitted = canvas.zoom_factor
+    assert 0.0 < fitted < 1.0
+
+    QTest.mouseDClick(canvas.viewport(), Qt.MouseButton.LeftButton, pos=QPoint(300, 200))
+    settle(canvas)
+    assert canvas.zoom_factor > fitted
+
+    QTest.mouseDClick(canvas.viewport(), Qt.MouseButton.LeftButton, pos=QPoint(300, 200))
+    settle(canvas)
+    assert canvas.zoom_factor == pytest.approx(fitted)

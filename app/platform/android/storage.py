@@ -309,7 +309,9 @@ def thumbnail_to_file(uri_string: str, destination: Path) -> bool:
     output = _autoclass("java.io.FileOutputStream")(str(destination))
     compress_format = _autoclass("android.graphics.Bitmap$CompressFormat")
     try:
-        bitmap.compress(compress_format.JPEG, 82, output)
+        # PNG keeps the cache file readable by Qt's built-in PNG handler even
+        # when the APK ships without the dynamic imageformat plugins.
+        bitmap.compress(compress_format.PNG, 100, output)
     finally:
         output.close()
         bitmap.recycle()

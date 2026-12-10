@@ -1,6 +1,6 @@
 # Android 格式与相册能力 TODO
 
-最后更新：2026-12-10 08:00 CST
+最后更新：2026-12-10 12:05 CST
 
 用法：
 
@@ -10,26 +10,42 @@
 
 ## 当前进行中（下次先看这里）
 
-- **APK 已安装到真机**：vivo V2408A / Android 17 (API 37)，包名
-  `org.imageedit.imageedit`，run `48428313073`（commit `219f291`）。
-  - https://github.com/Rylin512/image-edit-android/actions/runs/48428313073
-  - artifact：`image-edit-android-debug`，约 **177.5 MiB**
-  - 安装方式：`cp` 到 `/sdcard/Download/ImageEdit-debug.apk`，再用系统安装器
-    （chooser / `am start` file URI）安装。
-  - **已知坑**：直接从 Termux 私有目录用 `termux-open` 打开会报
-    “解析软件包时出现问题”；APK 本身已校验（zip 完整、v2 摘要匹配、RSA 签名有效、
-    16KB ELF 对齐），共享存储副本可以正常安装。
-- **构建期间修复的问题**（详见下方 Done 记录）：
-  1. wheel 文件名被改导致 ABI 解析失败
-  2. sdkmanager 旧路径
-  3. buildozer 误装预览版 build-tools
-  4. libffi 缺少 libltdl-dev
-- **运行时验证进行中**：已用 `am start` 启动，等待确认是否正常进入界面；
-  重点测 pyjnius、相册权限、SAF 读写、保存到相册、Pillow 编码、GLES Qt 封装。
-- 桌面 CI 与 APK 构建独立；最新 commit 的桌面测试以 Actions 最新 CI run 为准。
+- **真机启动链路已修好，但新 CI 包还没产出/回归。**
+  2026-12-10 在真机（vivo V2408A / Android 17）上定位并修复了 4 类问题：
+  1. **启动崩溃**：APK 里的 `libc++_shared.so` 是 Qt wheel 自带的 NDK r27-beta1 版本，
+     缺 `std::__ndk1::__hash_memory`，导致 `libshiboken6.abi3.so` 加载失败、进程闪退。
+     → 改用构建所用 NDK r28c 的 `libc++_shared.so`。
+  2. **pyjnius 导入失败**：p4a 的 genericndkbuild 补丁让 `jnius.so` 依赖
+     `WebView_AndroidGetJNIEnv`，但 qt bootstrap 的 `libmain` 不导出它。
+     → 新增 `android/jnienv_shim.c`（通过 Qt 的 `QtAndroidPrivate::javaVM()` 取 JNIEnv），
+       并用 `patchelf --add-needed` 让 `jnius.so` 依赖这个 shim。
+  3. **JPEG 打不开**：Android Qt wheel 里没有动态 imageformat 插件（只有内置
+     bmp/pbm/pgm/png/ppm/xbm/xpm），`QImageReader` 读不了 JPEG。
+     → `formats.load_image` 在 Qt 失败后回退 Pillow；相册缩略图改为 PNG 缓存，
+       Qt 内置 PNG 可直接显示。
+  4. **手机端没有菜单入口**：Android 把 `QMenuBar` 变成原生 options menu，
+     没有 MENU 键的手机无法打开。→ 紧凑工具栏新增「更多」按钮，弹出同一套菜单树。
+- **真机已验证过（本地补丁包）**：启动、相册缩略图、相册打开 4096×3072 JPEG、
+  16 位画布显示、自动增强（GLES 上下文 `backend=gles deep=True`）。
+- **尚未验证**：最终 CI 包、保存到相册、另存为（SAF）、双指缩放/双击回退、
+  硬件加速开关、裁剪/文字/识别面板。
+- **注意**：用户设备的无线调试在 2026-12-10 中午断开，重新连接后需要
+  `adb connect <ip>:<port>`（配对密钥已保存在设备上，通常不用重新配对）。
 
 ## 待办
 
+- [ ] **CI 构建与真机回归**
+  - 推送后手动触发 `Android APK`，确认新增的 `Patch and sign the APK` 步骤成功
+    （patchelf、shim 编译、libc++ 替换、重签名）。
+  - 装包回归：启动、相册缩略图、打开大图、自动增强/裁剪、保存到相册、另存为。
+- [ ] **保存/另存为（SAF）**
+  - `file_access.choose_save_target` 仍用 `QFileDialog.getSaveFileName`。
+    Qt 在 Android 上会拉起系统文件选择器；需确认返回 content URI 后能正常写入，
+    以及选择器打开期间 Qt 事件循环是否被阻塞。
+- [ ] **onnxruntime 与模型**
+  - 当前 APK 没有 onnxruntime，所以即便把 `app/resources/models/*.onnx` 打包进来，
+    人脸/抠图也不可用。需要先加 onnxruntime 的 p4a recipe，再在
+    `patch_deploy.py` 里给 buildozer 默认 spec 的 `source.include_exts` 加 `onnx,ico`。
 - [ ] **RAW 解码（LibRaw / rawpy）**
   - 现状：p4a 没有 libraw / rawpy / lcms2 recipe；rawpy 的 sdist 需要 C++ 编译 LibRaw。
   - 计划：在 `android/recipes` 下新增 libraw（链接 libjpeg/zlib）、rawpy recipe，并通过
@@ -40,23 +56,41 @@
   - AVIF / JPEG 2000 需要 libavif / openjpeg 进入 Pillow 构建；
     HEIF / JPEG XL 需要 pillow-heif / pillow-jxl-plugin 及其原生依赖，目前都没有 p4a recipe。
   - PSD / JPEG 2000 的读取取决于 Pillow 插件是否被编译进来。
-- [ ] **真机验证：Pillow + 保存到相册 + SAF 读写**
-  - 构建 APK 后检查：pyjnius 导入、权限弹窗、相册缩略图、content URI 打开/保存、
-    MediaStore 插入、Ctrl+S 写回。
-  - 关注 logcat 中的 `ImageEdit` 日志和 AndroidRuntime 异常。
+- [ ] **体积与打包清理**
+  - APK 约 177 MiB；`private.tar` 目前还带上 `tests/`、`android/`、`scripts/` 等
+    开发文件，可在 buildozer 默认 spec 里用 `source.exclude_dirs` 排除。
 
 ## 已完成
 
+### 2026-12-10 — 启动崩溃 / pyjnius / JPEG 解码 / 手机菜单 / 触摸缩放
+
+- **启动崩溃（libc++）**：替换为 NDK r28c 的 `libc++_shared.so`。
+- **pyjnius**：新增 `android/jnienv_shim.c`，`android/postprocess_apk.py` 负责
+  替换 libc++、加入 shim、重建 `libpybundle.so` 并给 `jnius.so` 加 DT_NEEDED；
+  workflow 最后用 `zipalign` + `apksigner` 重签。
+- **JPEG 解码**：`formats.load_image` 在 Qt 返回空图且 Pillow 可用时回退 Pillow；
+  `known_suffixes`/`supported_suffixes` 在 Pillow 可用时补上常见后缀。
+- **相册缩略图**：`storage.thumbnail_to_file` 改为输出 PNG，`gallery.py` 使用 `.png`。
+- **手机菜单**：紧凑工具栏新增 `overflow_menu_button`，用 `_clone_menu` 复用同一套
+  QAction；新增 `menu` 图标。
+- **触摸缩放**：`CanvasView` 通过 `grabGesture(PinchGesture)` 实现双指缩放；
+  双击在「适应窗口」与放大之间切换（第二次双击回到适应窗口）。
+- 已知缺陷：
+  - 以上触摸手势与 MENU 按钮尚未真机验证（设备暂时断开）。
+  - Pillow 回退把 JPEG 解码成 8 位再升到 16 位工作格式；桌面有 Qt 插件时行为不变。
+  - 重签名用的是每次构建新生成的 debug keystore，换包前需要先卸载旧版
+    （或后续改成持久化 keystore）。
+
 ### 2026-12-10 — APK 真机安装成功（vivo V2408A / Android 17）
 
-- 包名 `org.imageedit.imageedit`，来源 run `48428313073`。
+- 包名 `org.imageedit.imageedit`，来源 run `48428313073`（commit `219f291`）。
 - 可用安装路径：把 APK 复制到 `/sdcard/Download/`，通过系统安装器选择
   “软件包安装程序”安装；`am start -n org.imageedit.imageedit/org.kivy.android.PythonActivity`
   能启动。
 - 已知缺陷：
   - 从 Termux 私有目录直接 `termux-open` 会报“解析软件包时出现问题”；
     APK 校验本身正常（见上），推测与 FileProvider/厂商安装器有关，改用共享存储即可。
-  - 运行时功能尚未验证。
+  - 该包实际会在启动时闪退（本次已修复，原因见上）。
   - 这是 debug 签名、arm64-v8a 包。
 
 ### 2026-12-10 — APK debug 构建成功

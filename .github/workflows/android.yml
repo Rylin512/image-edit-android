@@ -75,7 +75,7 @@ jobs:
           # recipe (LT_SYS_SYMBOL_USCORE comes from libltdl-dev).
           sudo apt-get install -y \
             libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1 \
-            automake autoconf libtool libltdl-dev libffi-dev
+            automake autoconf libtool libltdl-dev libffi-dev patchelf binutils
 
       - name: Install PySide6 deployment tooling
         run: |
@@ -98,6 +98,15 @@ jobs:
       - name: Allow numpy in buildozer requirements
         run: python android/patch_deploy.py
 
+      - name: Build the pyjnius JNI env shim
+        run: |
+          NDK="$ANDROID_SDK_ROOT/ndk/28.2.13676358"
+          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android28-clang" \
+            -shared -fPIC -O2 -fvisibility=hidden \
+            -o "$RUNNER_TEMP/libjnienv_shim.so" \
+            android/jnienv_shim.c -llog
+          nm -D --defined-only "$RUNNER_TEMP/libjnienv_shim.so" | grep WebView_AndroidGetJNIEnv
+
       - name: Build debug APK
         run: |
           pyside6-android-deploy \
@@ -108,10 +117,30 @@ jobs:
             --sdk-path="$ANDROID_SDK_ROOT" \
             --verbose
 
-      - name: Verify an APK was produced
+      - name: Patch and sign the APK
         run: |
+          set -euo pipefail
+          APK=$(find . -type f -name '*.apk' -not -path './.buildozer/*' -print -quit)
+          [ -n "$APK" ] || { echo "No APK was produced"; exit 1; }
+          NDK_LIBCXX="$ANDROID_SDK_ROOT/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
+          python android/postprocess_apk.py \
+            --apk "$APK" \
+            --libcxx "$NDK_LIBCXX" \
+            --shim "$RUNNER_TEMP/libjnienv_shim.so" \
+            --output "$RUNNER_TEMP/patched.apk"
+          BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/35.0.0"
+          "$BUILD_TOOLS/zipalign" -f 4 "$RUNNER_TEMP/patched.apk" "$RUNNER_TEMP/aligned.apk"
+          KS="$RUNNER_TEMP/debug.keystore"
+          keytool -genkeypair -keystore "$KS" -storepass android -keypass android \
+            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+          "$BUILD_TOOLS/apksigner" sign --ks "$KS" --ks-pass pass:android \
+            --key-pass pass:android --min-sdk-version 28 \
+            --out "$RUNNER_TEMP/signed.apk" "$RUNNER_TEMP/aligned.apk"
+          "$BUILD_TOOLS/apksigner" verify --print-certs "$RUNNER_TEMP/signed.apk"
+          mv "$RUNNER_TEMP/signed.apk" "$APK"
+          unzip -l "$APK" | grep -q libjnienv_shim.so
           find . -type f \( -name '*.apk' -o -name '*.aab' \) -print
-          test -n "$(find . -type f -name '*.apk' -print -quit)"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

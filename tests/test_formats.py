@@ -162,3 +162,39 @@ def test_pillow_decoder_reads_a_jpeg2000_file(tmp_path: Path) -> None:
     assert result.decoder == "pillow"
     assert result.image.size() == QSize(5, 4)
     assert result.orientation_applied
+
+
+def test_qt_failure_falls_back_to_pillow(tmp_path: Path, monkeypatch) -> None:
+    """Android's Qt ships without imageformat plugins; Pillow covers the gap."""
+    pytest.importorskip("PIL")
+    from PIL import Image
+
+    path = tmp_path / "photo.jpg"
+    Image.new("RGB", (4, 3), (10, 20, 30)).save(path, "JPEG")
+
+    from PySide6.QtGui import QImageIOHandler
+
+    import app.core.formats as formats
+
+    class BrokenQtReader:
+        def __init__(self, *args, **kwargs) -> None:
+            pass
+
+        def setAutoTransform(self, enabled: bool) -> None:  # noqa: N802
+            pass
+
+        def transformation(self):
+            return QImageIOHandler.Transformation.TransformationNone
+
+        def read(self) -> QImage:
+            return QImage()
+
+        def errorString(self) -> str:  # noqa: N802
+            return "Unsupported image format"
+
+    monkeypatch.setattr(formats, "QImageReader", BrokenQtReader)
+
+    result = load_image(path)
+
+    assert result.decoder == "pillow"
+    assert result.image.size() == QSize(4, 3)

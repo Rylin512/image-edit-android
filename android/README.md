@@ -40,6 +40,34 @@ and adds the media read permissions to the generated manifest:
 - `READ_MEDIA_VISUAL_USER_SELECTED` (Android 14 partial access)
 - `READ_EXTERNAL_STORAGE` (older releases)
 
+### Packaging fixes
+
+The raw `pyside6-android-deploy` output does not boot this app, so the APK is
+post-processed before signing:
+
+- the Qt wheel ships a `libc++_shared.so` built with NDK r27-beta1 while
+  `libshiboken6.abi3.so` needs `std::__ndk1::__hash_memory`, so
+  `android/postprocess_apk.py` swaps in the NDK r28c library;
+- p4a's pyjnius patch expects the generic bootstrap to export
+  `WebView_AndroidGetJNIEnv`, which the `qt` bootstrap does not, so
+  `android/jnienv_shim.c` provides it through Qt's `QtAndroidPrivate::javaVM()`
+  and the rebuilt `jnius.so` gets a `DT_NEEDED` entry on the shim.
+
+The workflow builds the shim with the NDK, runs the postprocessor, then
+`zipalign` + `apksigner` with a fresh debug keystore (install over an older
+build requires uninstalling first).
+
+The Android Qt wheel also ships without the dynamic `imageformats` plugins, so
+JPEG decoding falls back to Pillow inside `formats.load_image`, and gallery
+thumbnails are cached as PNG (Qt's built-in handler).
+
+### Touch UI
+
+The compact layout keeps the frequent toolbar actions and adds a **更多** menu
+button, because Android turns `QMenuBar` into an options menu that phones
+without a MENU key cannot open. Two-finger pinch zooms the canvas; a double tap
+toggles between the fitted view and a 2× zoom.
+
 ## File access
 
 `app/platform/file_access.py` is the single entry point; desktop keeps its

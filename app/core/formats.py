@@ -130,6 +130,11 @@ PILLOW_SUFFIXES = frozenset(
 )
 HEIF_SUFFIXES = frozenset({".heic", ".heif"})
 JXL_SUFFIXES = frozenset({".jxl"})
+# Everyday formats Pillow reads even when Qt ships without its imageformat
+# plugins (the Android wheel only registers its built-in handlers).
+PILLOW_FALLBACK_SUFFIXES = frozenset(
+    {".bmp", ".gif", ".jpeg", ".jpg", ".png", ".tif", ".tiff", ".webp"}
+)
 
 
 @lru_cache(maxsize=None)
@@ -180,6 +185,7 @@ def known_suffixes() -> frozenset[str]:
     suffixes = set(qt_suffixes())
     for decoder in _DECODERS.values():
         suffixes.update(decoder.suffixes)
+    suffixes.update(PILLOW_FALLBACK_SUFFIXES)
     return frozenset(suffixes)
 
 
@@ -189,6 +195,10 @@ def supported_suffixes() -> frozenset[str]:
     for decoder in _DECODERS.values():
         if decoder_available(decoder):
             suffixes.update(decoder.suffixes)
+    # Qt builds without the dynamic imageformat plugins only expose a few
+    # built-in formats; Pillow covers the everyday ones (see _load_with_qt).
+    if _pillow_available():
+        suffixes.update(PILLOW_FALLBACK_SUFFIXES)
     return frozenset(suffixes)
 
 
@@ -270,11 +280,25 @@ def _load_with_qt(target: Path) -> DecodeResult:
     transformed = reader.transformation() != QImageIOHandler.Transformation.TransformationNone
     image = reader.read()
     if image.isNull():
-        return DecodeResult(
-            QImage(),
-            error=reader.errorString() or "Qt 无法识别这个文件",
-        )
+        error = reader.errorString() or "Qt 无法识别这个文件"
+        # Some Qt builds (notably the Android wheel used by the mobile port)
+        # ship without the dynamic imageformat plugins, so Qt only knows its
+        # built-in formats. Pillow reads the everyday formats and is bundled
+        # there, which keeps JPEG/WebP/TIFF working.
+        if _pillow_available():
+            try:
+                fallback = _load_pillow(target)
+            except Exception:  # optional backend raises its own types
+                logger.exception("Pillow fallback failed for %s", target)
+            else:
+                if not fallback.image.isNull():
+                    return fallback
+        return DecodeResult(QImage(), error=error)
     return DecodeResult(image, transformed, decoder="qt")
+
+
+def _pillow_available() -> bool:
+    return importlib.util.find_spec("PIL") is not None
 
 
 # -- optional backends ---------------------------------------------------

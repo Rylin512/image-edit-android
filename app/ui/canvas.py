@@ -17,6 +17,7 @@ import math
 from PySide6.QtCore import (
     QAbstractAnimation,
     QEasingCurve,
+    QEvent,
     QPoint,
     QPointF,
     QRect,
@@ -150,8 +151,12 @@ class CanvasView(QGraphicsView):
         self._drop_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._drop_animation.valueChanged.connect(self._on_drop_tick)
 
+        self._pinch_zoom = 0.0
+        self._pinch_anchor_image: QPointF | None = None
+
         self._gpu_viewport = False
         self._create_overlays()
+        self._install_touch_gestures()
 
         self._histogram_enabled = False
         self._histogram = HistogramView(self)
@@ -185,6 +190,63 @@ class CanvasView(QGraphicsView):
         self._recognition_overlay.seedPicked.connect(self.recognitionSeedPicked.emit)
         self._recognition_overlay.hide()
 
+    # -- touch gestures --------------------------------------------------
+    def _install_touch_gestures(self) -> None:
+        """Ask Qt to recognise two-finger pinches on the (re)created viewport."""
+        if self._profile.is_touch:
+            self.viewport().grabGesture(Qt.GestureType.PinchGesture)
+
+    def viewportEvent(self, event) -> bool:  # noqa: N802 - Qt naming
+        if (
+            self._profile.is_touch
+            and event.type() == QEvent.Type.Gesture
+            and self._handle_pinch(event)
+        ):
+            return True
+        return super().viewportEvent(event)
+
+    def _handle_pinch(self, event) -> bool:
+        """Zoom with a two-finger pinch, keeping the anchor under the fingers.
+
+        Single-finger touches are left alone so Qt still synthesises the mouse
+        events that drive panning, taps and double taps.
+        """
+        gesture = event.gesture(Qt.GestureType.PinchGesture)
+        if gesture is None or not self.has_image:
+            return False
+        if self._crop_active or self._text_active or self._recognition_active:
+            return False
+
+        state = gesture.state()
+        if state == Qt.GestureState.GestureStarted:
+            if self.is_zooming:
+                self._zoom_animation.stop()
+                self._zoom_start = self._zoom
+                self._zoom_target = self._zoom
+            self._pinch_zoom = self._zoom
+            self._pinch_anchor_image = self.view_to_image(gesture.centerPoint())
+            self._panning = False
+        elif state == Qt.GestureState.GestureUpdated and self._pinch_anchor_image is not None:
+            factor = gesture.totalScaleFactor()
+            if factor > 0.0:
+                # Apply directly (duration 0): a pinch is a stream of updates,
+                # not a single animated step.
+                self._animate_zoom_to(
+                    self._pinch_zoom * factor,
+                    gesture.centerPoint(),
+                    0,
+                    fit_mode=False,
+                    anchor_image=self._pinch_anchor_image,
+                )
+        elif state in (
+            Qt.GestureState.GestureFinished,
+            Qt.GestureState.GestureCanceled,
+        ):
+            self._pinch_anchor_image = None
+
+        event.accept(gesture)
+        return True
+
     def set_gpu_viewport(self, enabled: bool) -> bool:
         """Switch the viewport between software and OpenGL rendering.
 
@@ -212,6 +274,7 @@ class CanvasView(QGraphicsView):
         self.setViewport(viewport)
         self._gpu_viewport = enabled
         self._create_overlays()
+        self._install_touch_gestures()
         self.viewport().setMouseTracking(True)
         if self.has_image:
             self._apply_camera(self._zoom, self._center)
@@ -890,18 +953,22 @@ class CanvasView(QGraphicsView):
         event.accept()
 
     def mouseDoubleClickEvent(self, event) -> None:
-        # Touch screens have no wheel; a double tap gives the same
-        # "zoom in on this spot" gesture. Desktop behaviour is unchanged.
+        # Touch screens have no wheel; a double tap zooms in on the tapped
+        # spot, and a second double tap returns to the fitted view so the
+        # gesture is reversible without pinch support. Desktop is unchanged.
         if (
             self._profile.is_touch
             and self.has_image
             and event.button() == Qt.MouseButton.LeftButton
         ):
-            self._zoom_by(
-                self.ZOOM_STEP * 2.0,
-                QPointF(event.position()),
-                self.ZOOM_ANIMATION_MS,
-            )
+            if self._fit_mode:
+                self._zoom_by(
+                    self.ZOOM_STEP * 2.0,
+                    QPointF(event.position()),
+                    self.ZOOM_ANIMATION_MS,
+                )
+            else:
+                self.fit_to_window()
             event.accept()
             return
         super().mouseDoubleClickEvent(event)

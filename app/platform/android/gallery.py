@@ -213,10 +213,11 @@ class GalleryDialog(QDialog):
         index = self._next_index
         self._next_index += 1
         item = self._items[index]
+        thumbnail = self._thumb_dir / f"{index}.png"
         try:
-            if storage.thumbnail_to_file(item.uri, self._thumb_dir / f"{index}.jpg"):
+            if storage.thumbnail_to_file(item.uri, thumbnail):
                 entry = self._list.item(index)
                 if entry is not None:
-                    entry.setIcon(QIcon(str(self._thumb_dir / f"{index}.jpg")))
+                    entry.setIcon(QIcon(str(thumbnail)))
         except Exception:  # pragma: no cover - device specific
             logger.debug("Thumbnail failed for %s", item.name, exc_info=True)

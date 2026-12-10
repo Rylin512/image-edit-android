@@ -127,6 +127,12 @@ def _draw(name: str, painter: QPainter, color: str) -> None:
         path.lineTo(17.4, 9.4)
         painter.drawPath(path)
 
+    elif name == "menu":
+        # Three evenly spaced strokes; the compact toolbar uses it to open the
+        # actions that do not fit on a phone screen.
+        for y in (7.2, 12.0, 16.8):
+            painter.drawLine(QPointF(4.5, y), QPointF(19.5, y))
+
     elif name in {"flip_horizontal", "flip_vertical"}:
         painter.save()
         if name == "flip_vertical":

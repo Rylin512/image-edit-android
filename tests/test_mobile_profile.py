@@ -4,7 +4,7 @@ import pytest
 from PySide6.QtCore import QPoint, QSize, Qt
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QToolBar
+from PySide6.QtWidgets import QToolBar, QToolButton
 
 from app.platform import (
     ANDROID_PROFILE,
@@ -61,6 +61,19 @@ def test_mobile_toolbar_keeps_only_frequent_actions(mobile_window: MainWindow) -
     assert "适应窗口" in texts
     # Rarely used on a phone; still available from the menu bar.
     assert "向左旋转 90°" not in texts
+
+
+def test_mobile_toolbar_has_an_on_screen_menu(mobile_window: MainWindow) -> None:
+    """Phones without a MENU key need a visible entry point for the menus."""
+    button = mobile_window.findChild(QToolButton, "overflow_menu_button")
+    assert button is not None
+    menu = button.menu()
+    assert menu is not None
+    titles = [action.text() for action in menu.actions() if not action.isSeparator()]
+    assert titles == ["文件(&F)", "编辑(&E)", "图像(&I)", "视图(&V)", "帮助(&H)"]
+    file_menu = menu.actions()[0].menu()
+    assert file_menu is not None
+    assert "保存到相册" in [action.text() for action in file_menu.actions()]
 
 
 def test_mobile_menu_exposes_save_to_album(mobile_window: MainWindow, sample_image_path) -> None:
