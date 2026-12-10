@@ -76,12 +76,15 @@ Termux 自己的 `logcat` 只能看到 Termux 的日志（Android 按 UID 过滤
    系统接管（真机表现为「再按一次退出」）。`app/platform/android/back_callback.py`
    注册 `OnBackInvokedCallback`，`android/extra_manifest_application.xml` 打开
    `enableOnBackInvokedCallback`。**部分 ROM（vivo Android 17）即使 manifest 打开
-   标志也不派发该回调**，系统仍打印 `OnBackInvokedCallback is not enabled`；
-   因此 `patch_p4a.py` 还给 `PythonActivity` 注入 `BackPressedListener` 和
-   `onBackPressed` 覆盖，`back_listener.py` 注册它。两条路径共用
-   `navigation.py` 的顺序：「弹出菜单 → 对话框 → 裁剪/文字/识别会话 → 主窗口关闭」。
-   MENU 硬件键打开「更多」菜单。改这里后跑 `tests/test_android_navigation.py`
-   和 `tests/test_patch_p4a.py`。
+   标志也不派发该回调**，系统仍打印 `OnBackInvokedCallback is not enabled`。
+   更关键的是 **p4a 的 `PythonActivity.onKeyDown` 会拦截所有按键**并弹
+   「Click again to close the app」，所以 Back/MENU 根本到不了 Qt。
+   `patch_p4a.py` 现在把 `onKeyDown` 改为只对 Back 调用
+   `notifyBackPressed()`，其余按键交回 Qt；并给 `PythonActivity` 注入
+   `BackPressedListener`/`onBackPressed` 覆盖，由 `back_listener.py` 注册。
+   两条路径共用 `navigation.py` 的顺序：「弹出菜单 → 对话框 →
+   裁剪/文字/识别会话 → 主窗口关闭」。MENU 硬件键打开「更多」菜单。
+   改这里后跑 `tests/test_android_navigation.py` 和 `tests/test_patch_p4a.py`。
 8. **人脸检测**：APK 不带 OpenCV/onnxruntime，内置启发式检测器在真实人像上
    基本不可用。Android 端改用 `android.media.FaceDetector`：pyjnius 无法把
    Java `Face[]` 回传给 Python，所以 `android/java/.../FaceBridge.java` 在 Java
@@ -94,6 +97,13 @@ Termux 自己的 `logcat` 只能看到 Termux 的日志（Android 按 UID 过滤
    p4a `v2026.05.09`，用 `android/patch_p4a.py` 注入 `super.onActivityResult`，
    再通过 `P4A_SOURCE_DIR` 让 `patch_deploy.py` 写入 `p4a.source_dir`。
    升级 p4a 后先检查这个补丁是否仍匹配。
+10. **分享/打开方式**：`android/intent_filters.xml` 给主 Activity 加了
+    `ACTION_VIEW` / `ACTION_SEND` 的 `image/*` 过滤器，由
+    `patch_deploy.py` 写入 `android.manifest.intent_filters`。
+    `app/platform/android/intents.py` 读启动 Intent 和 p4a 的
+    `NewIntentListener`，把 content URI 交给 `MainWindow.open_shared_image`
+    复制到缓存再打开。真机测试时从系统相册点「分享 → Image Edit」或
+    「打开方式」即可验证。
 
 ## 已验证 / 待验证
 
@@ -106,9 +116,9 @@ Termux 自己的 `logcat` 只能看到 Termux 的日志（Android 按 UID 过滤
 - 已验证（2026-12-10 夜间，build `028a1a4`）：相册选择器上下滚动、人脸检测框、
   人脸面板按钮映射、自动抠图预览对齐、SAF 另存为 JPEG/WebP（文件非 0、格式正确）、
   WebP 默认质量 92。
-- 待验证（build `fd8904a`，run `48567684550`）：返回键的 legacy
-  `onBackPressed` 钩子、MENU 键，以及上一轮遗留的双指缩放（adb 难以注入多点触控）、
-  裁剪应用、文字/识别面板。装包前先 `adb uninstall`。
+- 待验证（修复 p4a `onKeyDown` 和分享接收后的新包）：返回键、MENU 键、
+  从相册/其他应用「分享 / 打开方式」进入编辑器，以及上一轮遗留的双指缩放
+  （adb 难以注入多点触控）、裁剪应用、文字/识别面板。装包前先 `adb uninstall`。
 - 注意：run `48468611123` 的 artifact 用的是 r28c libc++，启动会闪退，已过时。
 - 已知未完成：onnxruntime（没有它，`.onnx` 模型打包也没用）、RAW、Pillow 专属格式；
   `tests/` 等开发文件仍被打进 APK；每次构建 keystore 不同。

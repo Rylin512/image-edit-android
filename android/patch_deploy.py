@@ -12,7 +12,9 @@ generated spec gets ``android.add_src`` pointing at that directory.
 
 Android 13+ also needs ``android:enableOnBackInvokedCallback="true"`` on the
 ``<application>`` element so the predictive-back callback is honoured; the
-buildozer option injects ``android/extra_manifest_application.xml``.
+buildozer option injects ``android/extra_manifest_application.xml``. The
+activity filters in ``android/intent_filters.xml`` let other apps share images
+into the editor (``ACTION_VIEW`` / ``ACTION_SEND``).
 
 buildozer 1.6 also treats preview build-tools (``38.0.0rc1``) as the newest
 stable package and fails to install it. Filter prereleases so it keeps a
@@ -55,6 +57,10 @@ EXTRA_MANIFEST_LINE = (
     f'        self.set_value("app", "android.extra_manifest_application_arguments", '
     f'"{EXTRA_MANIFEST}")'
 )
+INTENT_FILTERS = (Path(__file__).resolve().parent / "intent_filters.xml").as_posix()
+INTENT_FILTERS_LINE = (
+    f'        self.set_value("app", "android.manifest.intent_filters", "{INTENT_FILTERS}")'
+)
 
 BUILDOZER_OLD = (
     "            version = package_name.split(';')[1]\n"
@@ -88,6 +94,7 @@ def _patch_deploy_tool(site_roots: set[Path]) -> tuple[list[Path], list[Path]]:
             settings = [
                 ("android.add_src", ADD_SRC_LINE),
                 ("android.extra_manifest_application_arguments", EXTRA_MANIFEST_LINE),
+                ("android.manifest.intent_filters", INTENT_FILTERS_LINE),
             ]
             p4a_source = os.environ.get("P4A_SOURCE_DIR", "").strip()
             if p4a_source:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import shutil
 import time
 from collections.abc import Callable
@@ -72,6 +73,8 @@ from app.utils.files import (
     write_bytes_atomically,
 )
 from app.utils.paths import resource_path
+
+logger = logging.getLogger(__name__)
 
 # Key, menu label, width / height. Keeping the presets in one place lets the
 # crop menu and the toolbar drop-down stay in sync.
@@ -229,6 +232,28 @@ class MainWindow(RecognitionMixin, QMainWindow):
         shown = display_name or target.name
         self.statusBar().showMessage(f"已打开 {shown}", 5000)
         return True
+
+    def open_shared_image(self, uri: str) -> None:
+        """Open an image handed over by another Android app (share/open-with)."""
+        from app.platform.android import storage
+
+        name = ""
+        try:
+            name = storage.display_name_for_uri(uri)
+        except Exception:  # pragma: no cover - provider specific
+            logger.debug("Could not query the shared image name", exc_info=True)
+        name = name or "shared-image"
+        destination = file_access.stage_file(name, prefix="image-edit-share-")
+        try:
+            copied = storage.copy_uri_to_file(uri, destination)
+        except Exception:  # pragma: no cover - provider specific
+            logger.exception("Could not copy the shared image")
+            copied = False
+        if not copied:
+            QMessageBox.warning(self, "打开失败", "无法读取其他应用分享的图片。")
+            return
+        if self.load_path(destination):
+            self.statusBar().showMessage(f"已打开分享的图片：{name}", 5000)
 
     def _choose_raw_options(self, target: Path):
         """Ask for decode settings before handing a RAW file to libraw."""

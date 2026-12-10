@@ -1,14 +1,15 @@
 """Patch python-for-android's Qt bootstrap activity.
 
-Two problems are fixed here:
+Three problems are fixed here:
 
 * ``PythonActivity`` extends Qt's ``QtActivity`` but overrides
   ``onActivityResult`` without calling ``super``. Qt's file-dialog helper is
   waiting for that callback, so after the Android SAF picker returns, the Qt
   dialog never closes and the whole app stays in its modal event loop.
+* ``onKeyDown`` swallows *every* key with p4a's double-click-to-exit toast, so
+  Back and MENU never reach Qt.
 * Some Android 13+ builds (for example vivo's Android 17) do not dispatch
-  ``OnBackInvokedCallback`` even when the manifest opts in. ``onBackPressed``
-  is then the only legacy path, but Qt does not override it. A small listener
+  ``OnBackInvokedCallback`` even when the manifest opts in. A small listener
   hook lets Python consume Back before the activity finishes.
 
 The workflow clones a pinned p4a revision and runs this script before buildozer;
@@ -35,6 +36,32 @@ RESULT_NEW = (
     "        if (this.activityResultListeners == null) return;\n"
 )
 
+KEY_OLD = (
+    "    @Override\n"
+    "    public boolean onKeyDown(int keyCode, KeyEvent event) {\n"
+    "        // If it wasn't the Back key or there's no web page history, bubble up to "
+    "the default\n"
+    "        // system behavior (probably exit the activity)\n"
+    "        if (SystemClock.elapsedRealtime() - lastBackClick > 2000) {\n"
+    "            lastBackClick = SystemClock.elapsedRealtime();\n"
+    '            Toast.makeText(this, "Click again to close the app", Toast.LENGTH_LONG).show();\n'
+    "            return true;\n"
+    "        }\n"
+    "\n"
+    "        lastBackClick = SystemClock.elapsedRealtime();\n"
+    "        return super.onKeyDown(keyCode, event);\n"
+    "    }\n"
+)
+KEY_NEW = (
+    "    @Override\n"
+    "    public boolean onKeyDown(int keyCode, KeyEvent event) {\n"
+    "        if (keyCode == KeyEvent.KEYCODE_BACK && notifyBackPressed()) {\n"
+    "            return true;\n"
+    "        }\n"
+    "        return super.onKeyDown(keyCode, event);\n"
+    "    }\n"
+)
+
 BACK_ANCHOR = (
     "    // ----------------------------------------------------------------------------\n"
     "    // Listener interface for onActivityResult\n"
@@ -58,18 +85,23 @@ BACK_BLOCK = (
     "        if (PythonActivity.backPressedListeners == null) return;\n"
     "        PythonActivity.backPressedListeners.remove(listener);\n"
     "    }\n\n"
-    "    @Override\n"
-    "    public void onBackPressed() {\n"
-    "        if (PythonActivity.backPressedListeners != null) {\n"
-    "            synchronized (PythonActivity.backPressedListeners) {\n"
-    "                for (BackPressedListener listener : PythonActivity.backPressedListeners) {\n"
-    "                    if (listener.onBackPressed()) return;\n"
-    "                }\n"
+    "    private static boolean notifyBackPressed() {\n"
+    "        if (PythonActivity.backPressedListeners == null) return false;\n"
+    "        synchronized (PythonActivity.backPressedListeners) {\n"
+    "            for (BackPressedListener listener : PythonActivity.backPressedListeners) {\n"
+    "                if (listener.onBackPressed()) return true;\n"
     "            }\n"
     "        }\n"
+    "        return false;\n"
+    "    }\n\n"
+    "    @Override\n"
+    "    public void onBackPressed() {\n"
+    "        if (notifyBackPressed()) return;\n"
     "        super.onBackPressed();\n"
     "    }\n\n" + BACK_ANCHOR
 )
+
+BACK_MARKER = "private static boolean notifyBackPressed()"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -92,7 +124,14 @@ def main(argv: list[str] | None = None) -> int:
         text = text.replace(RESULT_OLD, RESULT_NEW, 1)
         changed = True
 
-    if "BackPressedListener" not in text:
+    if "Click again to close the app" in text:
+        if KEY_OLD not in text:
+            print(f"Could not find the onKeyDown block in {path}", file=sys.stderr)
+            return 1
+        text = text.replace(KEY_OLD, KEY_NEW, 1)
+        changed = True
+
+    if BACK_MARKER not in text:
         if BACK_ANCHOR not in text:
             print(f"Could not find the back-listener anchor in {path}", file=sys.stderr)
             return 1

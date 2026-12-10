@@ -112,6 +112,10 @@ native dialogs while Android uses:
   MediaStore (JPEG for opaque images, 8-bit PNG when transparency must survive),
   then publishes it by clearing `IS_PENDING`. The original gallery photo is
   never overwritten.
+- **Share / open with** — the activity declares `ACTION_VIEW` and `ACTION_SEND`
+  filters for `image/*`; a shared content URI is copied into the cache and
+  opened through the normal document path, including the unsaved-changes
+  prompt.
 
 JNI lives in `app/platform/android/` and is imported lazily; without pyjnius the
 UI falls back to the system pickers.

@@ -6,12 +6,14 @@ Keeping bootstrap in a short module makes the packaged executable, the
 
 from __future__ import annotations
 
+import logging
 import os
 import sys
 
 from PySide6.QtCore import QTimer
 
 from app.application import create_application
+from app.platform import detect_profile
 from app.ui.main_window import MainWindow
 
 
@@ -28,6 +30,18 @@ def main(argv: list[str] | None = None) -> int:
     app = create_application(args)
     window = MainWindow()
     window.show()
+
+    if detect_profile().is_android:
+        try:
+            from app.platform.android import intents
+
+            intents.install(window.open_shared_image)
+            shared = intents.initial_uri()
+        except Exception:  # pragma: no cover - activity/JNI specific
+            logging.getLogger(__name__).exception("Could not handle shared images")
+        else:
+            if shared:
+                QTimer.singleShot(0, lambda: window.open_shared_image(shared))
 
     if smoke_test:
         # Used by packaging scripts to verify that a frozen build can boot.
