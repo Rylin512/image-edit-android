@@ -12,8 +12,6 @@ from __future__ import annotations
 import logging
 import sys
 
-from PySide6.QtCore import QTimer
-
 logger = logging.getLogger(__name__)
 
 ACTION_VIEW = "android.intent.action.VIEW"
@@ -57,6 +55,19 @@ def extract_image_uri(intent) -> str | None:
 
 
 def _activity():
+    """The PythonActivity instance, which exposes the p4a listener methods.
+
+    ``storage.activity()`` is typed as ``android.app.Activity``, so pyjnius
+    does not expose PythonActivity's own methods on it.
+    """
+    from jnius import autoclass
+
+    try:
+        activity = autoclass("org.kivy.android.PythonActivity").mActivity
+        if activity is not None:
+            return activity
+    except Exception:  # pragma: no cover - activity layout specific
+        logger.debug("PythonActivity.mActivity is unavailable", exc_info=True)
     from app.platform.android import storage
 
     return storage.activity()
@@ -94,8 +105,13 @@ def install(handler):
         @java_method("(Landroid/content/Intent;)V")
         def onNewIntent(self, intent) -> None:
             uri = extract_image_uri(intent)
-            if uri:
-                QTimer.singleShot(0, lambda: self._callback(uri))
+            if not uri:
+                return
+            logger.info("Android new image intent: %s", uri)
+            try:
+                self._callback(uri)
+            except Exception:  # pragma: no cover - UI timing
+                logger.exception("New-intent handler failed")
 
     try:
         activity = _activity()

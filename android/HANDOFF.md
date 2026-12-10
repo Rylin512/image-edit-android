@@ -115,6 +115,10 @@ Termux 自己的 `logcat` 只能看到 Termux 的日志（Android 按 UID 过滤
     **应用内 Java 接口的 pyjnius 代理必须设置 `__javacontext__ = "app"`**，
     否则报 `interface ... is not visible from class loader`
     （`back_listener.py`、`intents.py`、`photo_picker.py` 都有这个坑）。
+    另外，**JNI 回调里用 `QTimer.singleShot` 派发不可靠**，直接在 UI 线程调用
+    Python handler；`storage.activity()` 返回的是 `android.app.Activity` 代理，
+    访问 `PythonActivity` 的实例方法（`registerNewIntentListener`、
+    `registerActivityResultListener`）要用 `PythonActivity.mActivity`。
 
 ## 已验证 / 待验证
 

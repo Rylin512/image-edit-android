@@ -49,10 +49,14 @@
     （`MediaStore.ACTION_PICK_IMAGES`），旧版回退 `ACTION_OPEN_DOCUMENT`，
     不再强制申请 `READ_MEDIA_IMAGES`；自带网格保留为 pyjnius 不可用时的兜底。
     结果通过 p4a `ActivityResultListener` 返回。
-  - **代理类加载器**：p4a 的 `BackPressedListener` / `NewIntentListener` /
-    `ActivityResultListener` 是应用内接口，pyjnius 代理必须设置
-    `__javacontext__ = "app"`，否则启动时报
-    `interface ... is not visible from class loader`。
+  - **代理类加载器与回调线程**：p4a 的 `BackPressedListener` /
+    `NewIntentListener` / `ActivityResultListener` 是应用内接口，pyjnius 代理
+    必须设置 `__javacontext__ = "app"`，否则启动时报
+    `interface ... is not visible from class loader`。JNI 回调里
+    `QTimer.singleShot` 派发不可靠，直接在 Android UI 线程调用 handler；
+    `storage.activity()` 返回 `android.app.Activity` 代理，实例方法
+    （`registerNewIntentListener` / `registerActivityResultListener`）要改用
+    `PythonActivity.mActivity`。
   - **另存为/文件管理器 SAF 卡死**：p4a 的 Qt `PythonActivity.onActivityResult`
     没有调用 `super`，Qt 的文件对话框永远收不到 SAF 结果，应用卡在模态循环。
     workflow 现在固定 p4a `v2026.05.09`，用 `android/patch_p4a.py` 注入

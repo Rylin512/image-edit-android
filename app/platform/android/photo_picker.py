@@ -40,6 +40,19 @@ def _autoclass(name: str):
     return autoclass(name)
 
 
+def _python_activity():
+    """The PythonActivity instance, which owns the listener/result methods."""
+    try:
+        activity = _autoclass("org.kivy.android.PythonActivity").mActivity
+        if activity is not None:
+            return activity
+    except Exception:  # pragma: no cover - activity layout specific
+        logger.debug("PythonActivity.mActivity is unavailable", exc_info=True)
+    from app.platform.android import storage
+
+    return storage.activity()
+
+
 def pick(timeout: float = 300.0) -> str | None:
     """Open the system picker and return the chosen content URI, if any."""
     if not available():
@@ -47,9 +60,7 @@ def pick(timeout: float = 300.0) -> str | None:
 
     from jnius import PythonJavaClass, java_method
 
-    from app.platform.android import storage
-
-    activity = storage.activity()
+    activity = _python_activity()
     if activity is None:
         return None
 
@@ -69,10 +80,14 @@ def pick(timeout: float = 300.0) -> str | None:
                     data = intent.getData()
                     if data is not None:
                         result["uri"] = str(data.toString())
+                        logger.info("System photo picker returned %s", result["uri"])
             except Exception:  # pragma: no cover - provider specific
                 logger.exception("Could not read the photo picker result")
             finally:
-                QTimer.singleShot(0, loop.quit)
+                # The callback runs on the Qt GUI thread; quit the nested loop
+                # directly (posting a timer from the JNI callback was not
+                # reliable on Android).
+                loop.quit()
 
     listener = _ResultListener()
     try:

@@ -15,7 +15,6 @@ from __future__ import annotations
 import logging
 
 from jnius import PythonJavaClass, java_method
-from PySide6.QtCore import QTimer
 
 logger = logging.getLogger(__name__)
 
@@ -31,10 +30,14 @@ class _BackPressedListener(PythonJavaClass):
 
     @java_method("()Z")
     def onBackPressed(self) -> bool:
+        # The callback runs on the Android UI thread, which is also Qt's GUI
+        # thread, so the handler can run directly. Posting through QTimer from
+        # this JNI callback was not reliable on Android.
+        logger.debug("Android onBackPressed hook")
         try:
-            QTimer.singleShot(0, self._handler)
+            self._handler()
         except Exception:  # pragma: no cover - shutdown timing
-            logger.exception("Could not dispatch the Android onBackPressed hook")
+            logger.exception("Android onBackPressed handler failed")
         return True
 
 

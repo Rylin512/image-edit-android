@@ -14,7 +14,6 @@ from __future__ import annotations
 import logging
 
 from jnius import PythonJavaClass, java_method
-from PySide6.QtCore import QTimer
 
 logger = logging.getLogger(__name__)
 
@@ -31,12 +30,12 @@ class _BackCallback(PythonJavaClass):
 
     @java_method("()V")
     def onBackInvoked(self) -> None:
-        # Runs on the Android UI thread, which is also the Qt GUI thread; let
-        # Qt finish the current event before closing anything.
+        # Runs on the Android UI thread, which is also the Qt GUI thread.
+        logger.debug("Android predictive-back hook")
         try:
-            QTimer.singleShot(0, self._handler)
+            self._handler()
         except Exception:  # pragma: no cover - shutdown timing
-            logger.exception("Could not dispatch the Android back callback")
+            logger.exception("Android predictive-back handler failed")
 
 
 def _activity():
