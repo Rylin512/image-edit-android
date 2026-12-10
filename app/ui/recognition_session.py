@@ -170,14 +170,15 @@ class RecognitionMixin:
 
     # -- panel callbacks -------------------------------------------------
     def _on_recognition_panel_mode(self, mode: str) -> None:
-        if mode == "auto":
-            self._begin_cutout_auto()
+        # The panel's "自动识别" / "手动框选" pair is only shown in face mode,
+        # so both must stay in the face workflow; "subject"/"faces" are the
+        # explicit buttons shown by the respective panel layout.
+        if mode in {"auto", "faces"}:
+            self._begin_face_auto()
         elif mode == "manual":
             self._begin_face_manual()
         elif mode == "subject":
             self._begin_cutout_auto()
-        elif mode == "faces":
-            self._begin_face_auto()
 
     def _on_cutout_threshold(self, threshold: float) -> None:
         self._cutout_options = SegmentOptions(
@@ -254,31 +255,38 @@ class RecognitionMixin:
         rgba[..., 2] = 255
         rgba[..., 3] = (mask > 0).astype(np.uint8) * 190
         tint = QImage(rgba.data, width, height, width * 4, QImage.Format.Format_RGBA8888).copy()
+
+        document = self._document.image
+        target = self._cutout_rect or QRect(0, 0, document.width(), document.height())
         # The overlay stretches the preview over the document bounds, so the
-        # preview must cover the document size, not just the mask size.
-        target = self._cutout_rect or QRect(
-            0, 0, self._document.image.width(), self._document.image.height()
+        # preview must keep the document's aspect ratio; only its resolution is
+        # capped. Squashing it to a square used to shrink the tint into the
+        # top-left corner and break the alignment with the image.
+        longest = max(1, document.width(), document.height())
+        scale = min(1.0, MASK_PREVIEW_LIMIT / longest)
+        preview = QImage(
+            max(1, round(document.width() * scale)),
+            max(1, round(document.height() * scale)),
+            QImage.Format.Format_ARGB32,
         )
-        if (width, height) != (target.width(), target.height()):
+        preview.fill(Qt.GlobalColor.transparent)
+        box = QRect(
+            round(target.x() * scale),
+            round(target.y() * scale),
+            max(1, round(target.width() * scale)),
+            max(1, round(target.height() * scale)),
+        )
+        if (width, height) != (box.width(), box.height()):
             tint = tint.scaled(
-                max(1, target.width()),
-                max(1, target.height()),
+                box.width(),
+                box.height(),
                 Qt.AspectRatioMode.IgnoreAspectRatio,
                 Qt.TransformationMode.FastTransformation,
             )
-        if max(tint.width(), tint.height()) > MASK_PREVIEW_LIMIT:
-            tint = tint.scaled(
-                MASK_PREVIEW_LIMIT,
-                MASK_PREVIEW_LIMIT,
-                Qt.AspectRatioMode.IgnoreAspectRatio,
-                Qt.TransformationMode.FastTransformation,
-            )
-        full = QImage(self._document.image.size(), QImage.Format.Format_ARGB32)
-        full.fill(Qt.GlobalColor.transparent)
-        painter = QPainter(full)
-        painter.drawImage(target.topLeft(), tint)
+        painter = QPainter(preview)
+        painter.drawImage(box.topLeft(), tint)
         painter.end()
-        return full
+        return preview
 
     # -- signals ---------------------------------------------------------
     def _on_recognition_accepted(self) -> None:

@@ -12,6 +12,7 @@ from app.platform import (
     PROFILE_ENV,
     detect_profile,
 )
+from app.platform.android.navigation import AndroidNavigationFilter
 from app.ui.canvas import CanvasView
 from app.ui.main_window import MainWindow
 
@@ -147,3 +148,32 @@ def test_double_tap_is_ignored_on_desktop(qapp) -> None:
         assert canvas.zoom_factor == pytest.approx(before)
     finally:
         canvas.deleteLater()
+
+
+def test_face_panel_buttons_stay_in_the_face_workflow(
+    mobile_window: MainWindow, monkeypatch
+) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(mobile_window, "_begin_face_auto", lambda: calls.append("faces"))
+    monkeypatch.setattr(mobile_window, "_begin_face_manual", lambda: calls.append("manual"))
+    monkeypatch.setattr(mobile_window, "_begin_cutout_auto", lambda: calls.append("subject"))
+
+    mobile_window._on_recognition_panel_mode("auto")
+    mobile_window._on_recognition_panel_mode("manual")
+
+    assert calls == ["faces", "manual"]
+
+
+def test_menu_key_opens_the_mobile_overflow_menu(qapp, mobile_window: MainWindow) -> None:
+    handler = AndroidNavigationFilter(qapp)
+    qapp.installEventFilter(handler)
+    mobile_window.show()
+    try:
+        QTest.keyClick(mobile_window._canvas, Qt.Key.Key_Menu)
+        qapp.processEvents()
+        menu = mobile_window._overflow_menu
+        assert menu is not None and menu.isVisible()
+    finally:
+        if mobile_window._overflow_menu is not None:
+            mobile_window._overflow_menu.close()
+        qapp.removeEventFilter(handler)

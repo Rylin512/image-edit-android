@@ -16,6 +16,7 @@ clusters duplicate boxes and clamps everything to the image bounds.
 from __future__ import annotations
 
 import logging
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -511,9 +512,11 @@ def detect_faces(image: QImage, *, detector: str | None = None) -> list[Face]:
         chosen = _DETECTORS.get(detector)
         candidates = [chosen] if chosen is not None else []
 
+    tried: set[str] = set()
     for spec in candidates:
         if not detector_available(spec):
             continue
+        tried.add(spec.key)
         try:
             faces = spec.detect(image)
         except Exception:  # pragma: no cover - driver/module specific
@@ -521,8 +524,15 @@ def detect_faces(image: QImage, *, detector: str | None = None) -> list[Face]:
             continue
         if faces:
             return faces
+        # A trained/native detector that ran and found nothing is authoritative.
+        # Falling through to the heuristic would add false positives and repeat
+        # the slow scan on the phone.
+        if spec.key in {"scrfd", "android"}:
+            return []
 
-    return _detect_builtin(image)
+    if "builtin" not in tried:
+        return _detect_builtin(image)
+    return []
 
 
 def primary_face(faces: list[Face]) -> Face | None:
@@ -560,6 +570,23 @@ def _scrfd_available() -> bool:
     return scrfd.available()
 
 
+def _detect_android(image: QImage) -> list[Face]:
+    from app.platform.android import face_detection  # local import: Android only
+
+    return face_detection.detect(image)
+
+
+def _android_available() -> bool:
+    if sys.platform != "android":
+        return False
+    try:
+        from app.platform.android import face_detection
+    except Exception:  # pragma: no cover - import/driver specific
+        logger.exception("Android face detection is unavailable")
+        return False
+    return face_detection.available()
+
+
 def _register_builtins() -> None:
     # SCRFD first: a 16 MB bundled model whose accuracy on real photos is far
     # beyond the Haar cascade. It needs the optional onnxruntime package.
@@ -572,6 +599,19 @@ def _register_builtins() -> None:
             hint="pip install onnxruntime",
             priority=200,
             is_available=_scrfd_available,
+        )
+    )
+    # Android ships a usable system detector, and the APK has neither OpenCV
+    # nor ONNX Runtime. It runs on the phone without adding another dependency.
+    register_detector(
+        FaceDetectorSpec(
+            "android",
+            "Android FaceDetector",
+            _detect_android,
+            module="jnius",
+            hint="built into Android",
+            priority=150,
+            is_available=_android_available,
         )
     )
     register_detector(

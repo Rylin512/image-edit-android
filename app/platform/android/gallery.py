@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMessageBox,
+    QScroller,
     QStyle,
     QVBoxLayout,
     QWidget,
@@ -129,6 +130,12 @@ class GalleryDialog(QDialog):
         self._list.setWordWrap(False)
         self._list.setTextElideMode(Qt.TextElideMode.ElideMiddle)
         self._list.setUniformItemSizes(True)
+        # Qt item views do not scroll by finger drag on Android until a
+        # QScroller owns the touch gesture; without this the album grid only
+        # responds to the scrollbar, which phones do not show.
+        self._scroll_gesture = QScroller.grabGesture(
+            self._list.viewport(), QScroller.ScrollerGestureType.TouchGesture
+        )
         for index, item in enumerate(items):
             entry = QListWidgetItem(self._placeholder, item.name)
             entry.setData(Qt.ItemDataRole.UserRole, item)

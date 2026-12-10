@@ -105,7 +105,9 @@ def fallback_encode(image: QImage, key: str, quality: int | None = None) -> byte
     spec = max(specs, key=lambda item: item.priority)
     mode = next((mode.key for mode in spec.modes if mode.key == LOSSY), spec.modes[0].key)
     params = default_params(spec, mode)
-    if quality is not None and "quality" in params:
+    # Qt uses -1 to mean "encoder default"; Pillow would clamp that to its
+    # minimum, so only forward a real user-chosen quality.
+    if quality is not None and quality >= 0 and "quality" in params:
         params["quality"] = int(quality)
     return encode_image(image, spec, mode, params)
 

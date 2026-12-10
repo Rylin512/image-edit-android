@@ -263,3 +263,58 @@ def _brute_holes(mask: np.ndarray) -> np.ndarray:
 def test_segment_rejects_an_empty_image() -> None:
     with pytest.raises(ValueError):
         cutout.segment_subject(QImage())
+
+
+# -- UI previews -------------------------------------------------------------
+def _preview(mask: np.ndarray, rect: QRect | None = None, size=(1600, 1200)):
+    import types
+
+    from app.ui.recognition_session import RecognitionMixin
+
+    document = QImage(*size, QImage.Format.Format_RGB888)
+    holder = types.SimpleNamespace(
+        _document=types.SimpleNamespace(image=document),
+        _cutout_mask=mask,
+        _cutout_rect=rect,
+    )
+    return RecognitionMixin._mask_preview(holder)
+
+
+def test_subject_preview_keeps_the_document_aspect_ratio() -> None:
+    """The overlay stretches the preview over the image; a square preview
+    used to shrink the tint into the top-left corner."""
+    preview = _preview(np.full((300, 400), 255, dtype=np.uint8))
+
+    assert preview is not None
+    assert (preview.width(), preview.height()) == (720, 540)
+    assert preview.pixelColor(preview.width() - 1, preview.height() - 1).alpha() == 190
+
+
+def test_subject_preview_places_a_manual_box_in_image_space() -> None:
+    preview = _preview(
+        np.full((300, 400), 255, dtype=np.uint8),
+        rect=QRect(800, 600, 400, 300),
+    )
+
+    assert preview is not None
+    assert (preview.width(), preview.height()) == (720, 540)
+    assert preview.pixelColor(450, 338).alpha() == 190
+    assert preview.pixelColor(100, 100).alpha() == 0
+
+
+def test_face_detection_does_not_repeat_the_builtin_scan(monkeypatch) -> None:
+    """When the fallback runs and finds nothing it must not run a second time."""
+    from dataclasses import replace
+
+    calls = []
+
+    def fake(image):
+        calls.append(image)
+        return []
+
+    spec = faces._DETECTORS["builtin"]
+    monkeypatch.setitem(faces._DETECTORS, "builtin", replace(spec, detect=fake))
+    monkeypatch.setattr(faces, "_detect_builtin", fake)
+
+    assert faces.detect_faces(portrait(), detector="builtin") == []
+    assert len(calls) == 1

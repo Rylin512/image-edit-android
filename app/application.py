@@ -11,6 +11,7 @@ from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from app import __version__
+from app.platform import detect_profile
 from app.ui.theme import apply_theme
 from app.utils.logging import setup_logging
 from app.utils.paths import app_data_dir
@@ -40,6 +41,10 @@ def create_application(argv: list[str]) -> QApplication:
     setup_logging()
     install_exception_hook()
     apply_theme(app)
+    if detect_profile().is_android:
+        from app.platform.android import navigation
+
+        navigation.install(app)
     logging.getLogger(__name__).info("Image Edit %s starting", __version__)
     return app
 

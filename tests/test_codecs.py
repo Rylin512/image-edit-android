@@ -123,3 +123,22 @@ def test_fallback_encode_returns_none_without_a_backend(monkeypatch) -> None:
     monkeypatch.setattr(codecs, "encoder_available", lambda spec: False)
 
     assert codecs.fallback_encode(make_image(), "jpeg") is None
+
+
+def test_fallback_encode_treats_negative_quality_as_the_default(monkeypatch) -> None:
+    """Qt's -1 means "encoder default"; Pillow must not clamp it to quality 1."""
+    pytest.importorskip("PIL")
+    import app.core.codecs as codecs
+
+    seen: list[int] = []
+
+    def fake_encode(image, spec, mode, params):
+        seen.append(params["quality"])
+        return b"encoded"
+
+    monkeypatch.setattr(codecs, "encode_image", fake_encode)
+
+    assert codecs.fallback_encode(make_image(), "webp", -1) == b"encoded"
+    assert seen[-1] == 92
+    assert codecs.fallback_encode(make_image(), "webp", 37) == b"encoded"
+    assert seen[-1] == 37

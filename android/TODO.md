@@ -1,6 +1,6 @@
 # Android 格式与相册能力 TODO
 
-最后更新：2026-12-10 12:05 CST
+最后更新：2026-12-10 晚
 
 用法：
 
@@ -10,6 +10,27 @@
 
 ## 当前进行中（下次先看这里）
 
+- **2026-12-10 夜间修复（代码与本地测试完成，等待新 CI 包真机回归）：**
+  - **相册选择器无法上下滑动**：`GalleryDialog` 的列表 viewport 没有触摸滚动器。
+    已用 `QScroller.grabGesture(..., TouchGesture)` 接管手指拖动。
+  - **人脸识别不可用**：APK 没有 OpenCV/onnxruntime，内置启发式检测器在真实人像上
+    实测 8 张 0 命中（还有 3 张误检），不能作为可用入口。新增
+    `app/platform/android/face_detection.py` 和 `android/java/.../FaceBridge.java`，
+    通过 Android 自带的 `android.media.FaceDetector` 检测；pyjnius 无法把 Java
+    `Face[]` 带回 Python，所以 Java 桥接类在 Java 侧持有数组并返回 `float[]`。
+    `patch_deploy.py` 会给生成的 buildozer.spec 注入 `android.add_src`。
+  - **自动抠图预览与图片错位**：`_mask_preview` 原来把整个预览压成
+    720×720 方形并画在左上角，现按文档宽高比缩放，并把蒙版放回选区内。
+  - **人脸面板「自动识别」错误进入抠图**：修正 `_on_recognition_panel_mode`
+    的模式映射，faces 面板的「自动识别/手动框选」都留在人脸流程。
+  - **WebP 另存为质量变成 1**：Pillow 回退把 Qt 的 `quality=-1` 当成真实值并夹到
+    下限；`fallback_encode` 现在只在 `quality >= 0` 时覆盖参数。
+  - **Android 返回键/菜单键**：新增 `app/platform/android/navigation.py` 应用级
+    过滤器。返回键依次关闭弹出菜单、对话框、裁剪/文字/识别会话，最后在主界面
+    走正常关闭流程（保留未保存提示）；MENU 硬件键打开「更多」菜单。
+  - 本地验证：`321 passed / 11 skipped`，black/ruff 通过；Java 桥接类已用
+    SDK 35 的 `android.jar` 通过 `javac` 编译检查。
+  - **尚未真机验证**：相册滚动、人脸检测、抠图对齐、WebP 另存为。
 - **2026-12-10 傍晚的真机回归结果（本地构建包，全部修复已进 main）：**
   - 已通过：启动、相册缩略图、打开 4096×3072 JPEG（Pillow）、16 位画布、
     自动增强、双击放大/再双击回适应窗口、「更多」菜单与叶子动作（关于对话框）、
@@ -73,6 +94,25 @@
     开发文件，可在 buildozer 默认 spec 里用 `source.exclude_dirs` 排除。
 
 ## 已完成
+
+### 2026-12-10 — 相册滚动 / 人脸检测 / 抠图预览 / WebP 回退
+
+- 相册选择器：列表 viewport 注册 QScroller 触摸手势，手指拖动可上下滚动。
+- 人脸检测：Android 端新增 `android.media.FaceDetector` 后端（Java 桥接类），
+  避免打包 OpenCV / onnxruntime；检测失败时仍回退内置检测器。
+  `detect_faces` 不再在启发式检测器返回空后重复扫描，也把训练/原生检测器的
+  空结果视为最终结果，避免误检和二次等待。
+- 自动抠图预览：按文档宽高比生成预览，蒙版按选区矩形定位，不再缩到左上角。
+- WebP：Pillow 回退不再把 Qt 的 `-1`（编码器默认）夹到质量 1。
+- Android 导航：应用级过滤器处理 `Key_Back` / `Key_Menu`。返回键先关弹出菜单和
+  对话框，再取消裁剪/文字/识别会话；在主界面触发正常关闭（含未保存提示）。
+  MENU 键打开紧凑工具栏的「更多」菜单。新增 `tests/test_android_navigation.py`。
+- 已知缺陷：
+  - 以上改动尚未真机验证（用户 adb 已断开）；需要用新 CI 包确认相册滚动、
+    人脸框位置、抠图对齐和 WebP 另存为。
+  - `android.media.FaceDetector` 已弃用但 Android 17 仍提供；若某厂商移除该类，
+    `available()` 会返回 False 并自动回退内置检测器。
+  - 内置检测器在真实照片上仍不可靠，只作为最后兜底；正式使用应优先原生检测器。
 
 ### 2026-12-10 — 保存到相册 / 编码回退 / 扁平菜单（真机回归）
 

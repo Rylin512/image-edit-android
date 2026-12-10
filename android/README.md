@@ -59,6 +59,12 @@ The workflow builds the shim with the NDK, runs the postprocessor, then
 `zipalign` + `apksigner` with a fresh debug keystore (install over an older
 build requires uninstalling first).
 
+Face detection has no OpenCV or ONNX Runtime in the APK, so the Android build
+uses the platform's `android.media.FaceDetector`. A small Java bridge in
+`android/java` runs it and returns a primitive `float[]`, because pyjnius
+cannot hand the filled `Face[]` array back to Python; `patch_deploy.py` adds
+that source directory to the generated buildozer spec.
+
 The Android Qt wheel also ships without the dynamic `imageformats` plugins, so
 JPEG decoding falls back to Pillow inside `formats.load_image`, and gallery
 thumbnails are cached as PNG (Qt's built-in handler).
@@ -69,6 +75,11 @@ The compact layout keeps the frequent toolbar actions and adds a **更多** menu
 button, because Android turns `QMenuBar` into an options menu that phones
 without a MENU key cannot open. Two-finger pinch zooms the canvas; a double tap
 toggles between the fitted view and a 2× zoom.
+
+The hardware Back key dismisses the open popup or dialog first, then cancels
+the current crop/text/recognition session, and only closes the window from the
+root screen (with the usual unsaved-changes prompt). A hardware MENU key opens
+the **更多** menu.
 
 ## File access
 

@@ -71,6 +71,16 @@ Termux 自己的 `logcat` 只能看到 Termux 的日志（Android 按 UID 过滤
 6. **`private.version` 缓存**：p4a 按资源里的版本决定是否解包 `private.tar`，
    本地替换 `assets/private.tar` 做实验时必须先卸载应用（或清数据），
    否则运行的还是旧的解包结果。
+7. **Android 返回键**：Qt Widgets 默认不处理 `Qt.Key_Back`，裁剪/对话框打开时
+   按返回可能直接结束 Activity。`app/platform/android/navigation.py` 安装应用级
+   过滤器，按「弹出菜单 → 对话框 → 裁剪/文字/识别会话 → 主窗口关闭」处理；
+   MENU 硬件键打开「更多」菜单。改这里后跑 `tests/test_android_navigation.py`。
+8. **人脸检测**：APK 不带 OpenCV/onnxruntime，内置启发式检测器在真实人像上
+   基本不可用。Android 端改用 `android.media.FaceDetector`：pyjnius 无法把
+   Java `Face[]` 回传给 Python，所以 `android/java/.../FaceBridge.java` 在 Java
+   侧持有数组并返回 `float[]`。`android/patch_deploy.py` 会往生成的
+   buildozer.spec 注入 `android.add_src`。改这里后先用 SDK 的 `android.jar`
+   跑一遍 `javac` 检查桥接类，否则只剩内置检测器兜底。
 
 ## 已验证 / 待验证
 
@@ -80,7 +90,9 @@ Termux 自己的 `logcat` 只能看到 Termux 的日志（Android 按 UID 过滤
 - 已验证（真机，2026-12-10 下午的本地构建）：
   启动、相册缩略图、打开大图（Pillow）、双击放大/回适应窗口、
   「更多」扁平菜单的叶子动作、保存到相册（MediaStore）。
-- 待验证：双指缩放（adb 难以注入多点触控）、另存为（SAF）、裁剪应用、文字/识别面板。
+- 待验证（2026-12-10 夜间修复的新 CI 包）：相册选择器上下滚动、人脸检测框位置、
+  自动抠图预览对齐、WebP 另存为，以及上一轮遗留的双指缩放（adb 难以注入多点触控）、
+  另存为（SAF）、裁剪应用、文字/识别面板。
 - 注意：run `48468611123` 的 artifact 用的是 r28c libc++，启动会闪退，已过时。
 - 已知未完成：onnxruntime（没有它，`.onnx` 模型打包也没用）、RAW、Pillow 专属格式；
   `tests/` 等开发文件仍被打进 APK；每次构建 keystore 不同。

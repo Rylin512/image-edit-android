@@ -1723,6 +1723,37 @@ class MainWindow(RecognitionMixin, QMainWindow):
         if self._adjust_dialog is not None:
             self._adjust_dialog.reject()
 
+    # -- Android navigation ----------------------------------------------
+    def open_mobile_menu(self) -> bool:
+        """Open the compact toolbar's "更多" menu (hardware MENU key)."""
+        if self._overflow_button is None or self._overflow_menu is None:
+            return False
+        self._show_overflow_menu()
+        return True
+
+    def handle_android_back(self) -> bool:
+        """Dismiss the innermost in-app interaction for Android's Back.
+
+        The order mirrors what the user sees: an edit session first, then the
+        live dialogs. At the root screen Back closes the window, which keeps
+        the normal unsaved-changes prompt.
+        """
+        canvas = self._canvas
+        if canvas.is_cropping:
+            canvas.cancel_crop()
+            return True
+        if canvas.is_editing_text or self._text_dialog is not None:
+            self._cancel_text_session()
+            return True
+        if self._recognition_kind is not None or canvas.is_recognising:
+            self._cancel_recognition_session()
+            return True
+        if self._adjust_dialog is not None:
+            self._cancel_adjust_dialog()
+            return True
+        self.close()
+        return True
+
     def closeEvent(self, event: QCloseEvent) -> None:
         if not self._confirm_discard():
             event.ignore()

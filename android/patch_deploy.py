@@ -5,6 +5,11 @@
 image-edit needs numpy at runtime, pyjnius/Pillow for the Android file and
 format features, plus the media read permissions.
 
+The face detector also needs a tiny Java bridge (``android/java``): pyjnius
+cannot hand a Java ``Face[]`` back to Python, so the bridge runs
+``android.media.FaceDetector`` and returns a primitive ``float[]``. The
+generated spec gets ``android.add_src`` pointing at that directory.
+
 buildozer 1.6 also treats preview build-tools (``38.0.0rc1``) as the newest
 stable package and fails to install it. Filter prereleases so it keeps a
 stable build-tools version instead.
@@ -37,6 +42,10 @@ PERMISSIONS_NEW = (
     '        self.set_value("app", "android.permissions", permissions)'
 )
 
+PERMISSIONS_ANCHOR = '        self.set_value("app", "android.permissions", permissions)'
+JAVA_SRC_DIR = (Path(__file__).resolve().parent / "java").as_posix()
+ADD_SRC_LINE = f'        self.set_value("app", "android.add_src", "{JAVA_SRC_DIR}")'
+
 BUILDOZER_OLD = (
     "            version = package_name.split(';')[1]\n"
     "\n"
@@ -66,7 +75,11 @@ def _patch_deploy_tool(site_roots: set[Path]) -> tuple[list[Path], list[Path]]:
             if not permissions_ok and PERMISSIONS_OLD in text:
                 text = text.replace(PERMISSIONS_OLD, PERMISSIONS_NEW)
                 permissions_ok = True
-            if not (requirements_ok and permissions_ok):
+            add_src_ok = "android.add_src" in text
+            if not add_src_ok and PERMISSIONS_ANCHOR in text:
+                text = text.replace(PERMISSIONS_ANCHOR, PERMISSIONS_ANCHOR + "\n" + ADD_SRC_LINE, 1)
+                add_src_ok = True
+            if not (requirements_ok and permissions_ok and add_src_ok):
                 print(f"Could not find the blocks to patch in {path}", file=sys.stderr)
                 continue
             handled.append(path)
