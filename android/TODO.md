@@ -51,6 +51,9 @@
     结果通过 p4a `ActivityResultListener` 返回。
   - **系统分享面板**：Android 端「分享图片…」把当前图编码后经 MediaStore
     发布，再 `ACTION_SEND` 打开系统分享选择器（`app/platform/android/share.py`）。
+  - **CI runner**：`ubuntu-latest` 已切到 26.04，`libegl1`/`libltdl-dev` 包名
+    不可用导致构建在 apt 步骤失败；Android 和普通 CI 的 Ubuntu job 已固定到
+    `ubuntu-24.04`。
   - **代理类加载器与回调线程**：p4a 的 `BackPressedListener` /
     `NewIntentListener` / `ActivityResultListener` 是应用内接口，pyjnius 代理
     必须设置 `__javacontext__ = "app"`，否则启动时报

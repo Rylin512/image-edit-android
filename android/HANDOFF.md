@@ -123,6 +123,10 @@ Termux 自己的 `logcat` 只能看到 Termux 的日志（Android 按 UID 过滤
     `storage.save_to_album` 插入 `Pictures/ImageEdit` 得到 MediaStore URI，
     再用 `ACTION_SEND` + `FLAG_GRANT_READ_URI_PERMISSION` 打开系统分享选择器
     （`app/platform/android/share.py`）。分享会留下一个相册副本。
+14. **CI runner**：2026-12-10 起 `ubuntu-latest` 切到 26.04，`libegl1` /
+    `libltdl-dev` 在该镜像上不可用，Android 构建在 apt 步骤就失败。
+    `android.yml` 和 `ci.yml` 的 Ubuntu job 已固定到 `ubuntu-24.04`；
+    升级 runner 前先确认这些包名。
 
 ## 已验证 / 待验证
 
