@@ -40,9 +40,10 @@ def patch_bundle(source: Path, patchelf: str, needed: str, workdir: Path) -> Pat
     """Return a rebuilt libpybundle with jnius.so depending on the shim."""
     patched = workdir / "jnius.so"
     destination = workdir / "libpybundle.so"
-    with tarfile.open(source, "r:gz") as source_tar, gzip.GzipFile(
-        filename=str(destination), mode="wb", mtime=0
-    ) as compressed:
+    with (
+        tarfile.open(source, "r:gz") as source_tar,
+        gzip.GzipFile(filename=str(destination), mode="wb", mtime=0) as compressed,
+    ):
         with tarfile.open(fileobj=compressed, mode="w", format=tarfile.USTAR_FORMAT) as out:
             seen = False
             for member in source_tar:
@@ -71,9 +72,7 @@ def patch_bundle(source: Path, patchelf: str, needed: str, workdir: Path) -> Pat
 
 
 def _needed_libraries(path: Path) -> bytes:
-    result = subprocess.run(
-        ["readelf", "-d", str(path)], check=True, capture_output=True
-    ).stdout
+    result = subprocess.run(["readelf", "-d", str(path)], check=True, capture_output=True).stdout
     return result
 
 
@@ -124,9 +123,7 @@ def main() -> int:
                 raise SystemExit(f"{BUNDLE_ENTRY} is missing from {args.apk}")
             bundle.write_bytes(apk.read(BUNDLE_ENTRY))
 
-        rebuilt_bundle = patch_bundle(
-            bundle, args.patchelf, SHIM_ENTRY.split("/")[-1], workdir
-        )
+        rebuilt_bundle = patch_bundle(bundle, args.patchelf, SHIM_ENTRY.split("/")[-1], workdir)
         repack(
             args.apk,
             args.output,
