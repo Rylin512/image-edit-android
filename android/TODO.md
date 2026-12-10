@@ -39,15 +39,22 @@
     workflow 现在固定 p4a `v2026.05.09`，用 `android/patch_p4a.py` 注入
     `super.onActivityResult`，`patch_deploy.py` 通过 `P4A_SOURCE_DIR` 写入
     `p4a.source_dir`。
-  - 本地验证：`321 passed / 11 skipped`，black/ruff 通过；Java 桥接类已用
+  - 本地验证：`330 passed / 11 skipped`，black/ruff 通过；Java 桥接类已用
     SDK 35 的 `android.jar` 通过 `javac` 编译检查。
-  - **新 CI 包已构建成功**：run `48480349048`（commit `86bb601`），artifact
-    `image-edit-android-debug`（306,873,608 字节，arm64-v8a，debug 签名）。
-    下载：`gh run download 48480349048 -R Rylin512/image-edit-android -n image-edit-android-debug`
-    已校验：`FaceBridge` 在 `classes4.dex`，`libc++_shared.so` 含 `__hash_memory`，
-    媒体权限齐全；`private.tar` 内含新的 navigation / face_detection / main_window。
-  - **尚未真机验证**：相册滚动、人脸检测、抠图对齐、WebP/JPEG 另存为、
-    返回键（预测性返回）、菜单键（重新连接后先卸载旧包再安装）。
+  - **已真机验证（build `028a1a4`，vivo V2408A / Android 17）：**
+    - 相册选择器手指拖动上下滚动 ✅
+    - 人脸检测：真实人像框选准确（`人脸 1`）✅
+    - 人脸面板「自动识别」留在人脸流程 ✅
+    - 自动抠图预览与人物位置对齐 ✅
+    - SAF 另存为：JPEG 2,015,571 B、WebP 2,024,242 B，格式/尺寸正确，
+      应用不再卡在模态循环 ✅
+    - WebP 默认质量正确：本地同图 quality 92 为 2,024,096 B，quality 1 仅
+      约 170 KB；设备产物与 92 一致 ✅
+  - **返回键（`fd8904a`，构建中）**：`OnBackInvokedCallback` 已成功注册，但
+    vivo Android 17 仍打印 `OnBackInvokedCallback is not enabled` 并不派发；
+    新增 p4a `BackPressedListener` / `onBackPressed` 钩子来覆盖这条 ROM。
+    新包 run `48567684550` 构建中，待安装验证。
+  - **尚未验证**：返回键（新包）、MENU 键、双指缩放、裁剪应用、文字/识别面板。
 - **2026-12-10 傍晚的真机回归结果（本地构建包，全部修复已进 main）：**
   - 已通过：启动、相册缩略图、打开 4096×3072 JPEG（Pillow）、16 位画布、
     自动增强、双击放大/再双击回适应窗口、「更多」菜单与叶子动作（关于对话框）、
