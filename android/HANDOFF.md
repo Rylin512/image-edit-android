@@ -120,9 +120,11 @@ Termux 自己的 `logcat` 只能看到 Termux 的日志（Android 按 UID 过滤
 - 已验证（2026-12-10 夜间，build `028a1a4`）：相册选择器上下滚动、人脸检测框、
   人脸面板按钮映射、自动抠图预览对齐、SAF 另存为 JPEG/WebP（文件非 0、格式正确）、
   WebP 默认质量 92。
-- 待验证（修复 p4a `onKeyDown` 和分享接收后的新包）：返回键、MENU 键、
-  从相册/其他应用「分享 / 打开方式」进入编辑器，以及上一轮遗留的双指缩放
-  （adb 难以注入多点触控）、裁剪应用、文字/识别面板。装包前先 `adb uninstall`。
+- 待验证（最终包 run `48570893048`，commit `537dec4`，306.9 MB）：返回键、
+  MENU 键、从相册/其他应用「分享 / 打开方式」进入编辑器、HEIC/AVIF 打开，
+  以及上一轮遗留的双指缩放（adb 难以注入多点触控）、裁剪应用、文字/识别面板。
+  已静态校验 manifest 的 intent filters / back 标志、`BackPressedListener`、
+  `FaceBridge`、HEIC 解码模块和 libc++。装包前先 `adb uninstall`。
 - 注意：run `48468611123` 的 artifact 用的是 r28c libc++，启动会闪退，已过时。
 - 已知未完成：onnxruntime（没有它，`.onnx` 模型打包也没用）、RAW、Pillow 专属格式；
   `tests/` 等开发文件仍被打进 APK；每次构建 keystore 不同。

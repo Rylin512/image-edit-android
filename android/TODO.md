@@ -61,12 +61,21 @@
       应用不再卡在模态循环 ✅
     - WebP 默认质量正确：本地同图 quality 92 为 2,024,096 B，quality 1 仅
       约 170 KB；设备产物与 92 一致 ✅
-  - **返回键（`fd8904a`，构建中）**：`OnBackInvokedCallback` 已成功注册，但
-    vivo Android 17 仍打印 `OnBackInvokedCallback is not enabled` 并不派发；
-    新增 p4a `BackPressedListener` / `onBackPressed` 钩子来覆盖这条 ROM。
-    新包 run `48567684550` 构建中，待安装验证。
-  - **尚未验证（新包）**：返回键、MENU 键、从相册/其他应用分享或「打开方式」
-    进入编辑器、HEIC/AVIF 打开、双指缩放、裁剪应用、文字/识别面板。
+  - **返回键/按键（`537dec4`）**：`OnBackInvokedCallback` 已成功注册，但
+    vivo Android 17 仍不派发；根因是 p4a 的 `onKeyDown` 拦截所有按键并弹
+    「Click again to close the app」。补丁现在只处理 Back 并通知 Python 监听器，
+    MENU 键也交回 Qt。
+  - **最终 CI 包已构建成功**：run `48570893048`（commit `537dec4`），artifact
+    `ImageEdit-0.1-arm64-v8a-debug.apk`（306,889,992 字节）。
+    已静态校验：manifest 含 `enableOnBackInvokedCallback` 和
+    `ACTION_VIEW`/`ACTION_SEND` `image/*`；`classes7.dex` 含
+    `BackPressedListener`/`notifyBackPressed` 且旧的 toast 字符串已消失；
+    `classes4.dex` 含 `FaceBridge`；`private.tar` 含
+    intents/image_decoder/back_listener/navigation；libc++ 含 `__hash_memory`；
+    debug 签名正常。
+  - **尚未真机验证（新包 `537dec4`）**：返回键、MENU 键、从相册/其他应用
+    分享或「打开方式」进入编辑器、HEIC/AVIF 打开、双指缩放、裁剪应用、
+    文字/识别面板。
 - **2026-12-10 傍晚的真机回归结果（本地构建包，全部修复已进 main）：**
   - 已通过：启动、相册缩略图、打开 4096×3072 JPEG（Pillow）、16 位画布、
     自动增强、双击放大/再双击回适应窗口、「更多」菜单与叶子动作（关于对话框）、
