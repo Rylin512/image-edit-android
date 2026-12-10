@@ -10,19 +10,22 @@
 
 ## 当前进行中（下次先看这里）
 
-- **APK 构建成功：run `48428313073`**（commit `219f291`，2026-12-10）
+- **APK 已安装到真机**：vivo V2408A / Android 17 (API 37)，包名
+  `org.imageedit.imageedit`，run `48428313073`（commit `219f291`）。
   - https://github.com/Rylin512/image-edit-android/actions/runs/48428313073
-  - artifact：`image-edit-android-debug`，约 **177.5 MiB**，未过期
-  - 下载：`gh run download 48428313073 -R Rylin512/image-edit-android -n image-edit-android-debug`
-  - debug 签名、arm64-v8a，可直接 sideload。
-  - 下一步：真机验证（见下方待办）。
+  - artifact：`image-edit-android-debug`，约 **177.5 MiB**
+  - 安装方式：`cp` 到 `/sdcard/Download/ImageEdit-debug.apk`，再用系统安装器
+    （chooser / `am start` file URI）安装。
+  - **已知坑**：直接从 Termux 私有目录用 `termux-open` 打开会报
+    “解析软件包时出现问题”；APK 本身已校验（zip 完整、v2 摘要匹配、RSA 签名有效、
+    16KB ELF 对齐），共享存储副本可以正常安装。
 - **构建期间修复的问题**（详见下方 Done 记录）：
   1. wheel 文件名被改导致 ABI 解析失败
   2. sdkmanager 旧路径
   3. buildozer 误装预览版 build-tools
   4. libffi 缺少 libltdl-dev
-- **未验证**：APK 运行时——pyjnius、相册权限、SAF 读写、保存到相册、Pillow 编码、
-  GLES Qt 封装。需要用户在设备上安装后确认。
+- **运行时验证进行中**：已用 `am start` 启动，等待确认是否正常进入界面；
+  重点测 pyjnius、相册权限、SAF 读写、保存到相册、Pillow 编码、GLES Qt 封装。
 - 桌面 CI 与 APK 构建独立；最新 commit 的桌面测试以 Actions 最新 CI run 为准。
 
 ## 待办
@@ -43,6 +46,18 @@
   - 关注 logcat 中的 `ImageEdit` 日志和 AndroidRuntime 异常。
 
 ## 已完成
+
+### 2026-12-10 — APK 真机安装成功（vivo V2408A / Android 17）
+
+- 包名 `org.imageedit.imageedit`，来源 run `48428313073`。
+- 可用安装路径：把 APK 复制到 `/sdcard/Download/`，通过系统安装器选择
+  “软件包安装程序”安装；`am start -n org.imageedit.imageedit/org.kivy.android.PythonActivity`
+  能启动。
+- 已知缺陷：
+  - 从 Termux 私有目录直接 `termux-open` 会报“解析软件包时出现问题”；
+    APK 校验本身正常（见上），推测与 FileProvider/厂商安装器有关，改用共享存储即可。
+  - 运行时功能尚未验证。
+  - 这是 debug 签名、arm64-v8a 包。
 
 ### 2026-12-10 — APK debug 构建成功
 
