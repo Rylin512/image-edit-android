@@ -51,7 +51,8 @@ Termux 自己的 `logcat` 只能看到 Termux 的日志（Android 按 UID 过滤
 
 1. **启动即闪退**：APK 里的 `libc++_shared.so` 来自 Qt wheel（NDK r27-beta1），
    缺 `std::__ndk1::__hash_memory`，`libshiboken6.abi3.so` 加载失败。
-   `android/postprocess_apk.py` 在打包后替换成 NDK r28c 的 libc++。
+   `android/postprocess_apk.py` 在打包后替换成 NDK r30（clang 21）的 libc++；
+   注意 r28c（clang 19）的 libc++ 同样没有这个符号，不能用。
 2. **`import jnius` 失败**：p4a 的 genericndkbuild 补丁让 `jnius.so` 依赖
    `WebView_AndroidGetJNIEnv`，qt bootstrap 的 `libmain` 不导出。
    `android/jnienv_shim.c` 通过 `QtAndroidPrivate::javaVM()` 提供该符号；
@@ -76,8 +77,11 @@ Termux 自己的 `logcat` 只能看到 Termux 的日志（Android 按 UID 过滤
 - 已验证（真机 vivo V2408A / Android 17，本地补丁包）：
   启动、相册 1000 张网格、缩略图、打开 4096×3072 JPEG（Pillow，16 位画布）、
   自动增强、GLES 上下文（`backend=gles deep=True`）。
-- 待验证（新 CI 包）：保存到相册、另存为（SAF/`QFileDialog`）、
-  双指缩放、双击回退、裁剪/文字/识别面板、返回键与输入法。
+- 已验证（真机，2026-12-10 下午的本地构建）：
+  启动、相册缩略图、打开大图（Pillow）、双击放大/回适应窗口、
+  「更多」扁平菜单的叶子动作、保存到相册（MediaStore）。
+- 待验证：双指缩放（adb 难以注入多点触控）、另存为（SAF）、裁剪应用、文字/识别面板。
+- 注意：run `48468611123` 的 artifact 用的是 r28c libc++，启动会闪退，已过时。
 - 已知未完成：onnxruntime（没有它，`.onnx` 模型打包也没用）、RAW、Pillow 专属格式；
   `tests/` 等开发文件仍被打进 APK；每次构建 keystore 不同。
 

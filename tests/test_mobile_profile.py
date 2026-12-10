@@ -58,8 +58,9 @@ def test_mobile_toolbar_keeps_only_frequent_actions(mobile_window: MainWindow) -
 
     texts = [action.text() for action in toolbar.actions() if not action.isSeparator()]
     assert "打开(&O)…" in texts
-    assert "适应窗口" in texts
-    # Rarely used on a phone; still available from the menu bar.
+    # Zoom and the rare actions live in the "more" menu so every visible
+    # button, including that menu, fits on a phone-width toolbar.
+    assert "适应窗口" not in texts
     assert "向左旋转 90°" not in texts
 
 
@@ -69,11 +70,10 @@ def test_mobile_toolbar_has_an_on_screen_menu(mobile_window: MainWindow) -> None
     assert button is not None
     menu = button.menu()
     assert menu is not None
-    titles = [action.text() for action in menu.actions() if not action.isSeparator()]
-    assert titles == ["文件(&F)", "编辑(&E)", "图像(&I)", "视图(&V)", "帮助(&H)"]
-    file_menu = menu.actions()[0].menu()
-    assert file_menu is not None
-    assert "保存到相册" in [action.text() for action in file_menu.actions()]
+    texts = [action.text() for action in menu.actions() if not action.isSeparator()]
+    assert "保存到相册" in texts
+    assert "适应窗口" in texts
+    assert "向左旋转 90°" in texts
 
 
 def test_mobile_menu_exposes_save_to_album(mobile_window: MainWindow, sample_image_path) -> None:

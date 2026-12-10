@@ -10,24 +10,22 @@
 
 ## 当前进行中（下次先看这里）
 
-- **新 CI 包已构建成功，等待真机回归。**
-  - run [48468611123](https://github.com/Rylin512/image-edit-android/actions/runs/48468611123)
-    （workflow_dispatch，commit `cb32442`；之后的 `f88ef86` 只改了
-    `postprocess_apk.py` 的 Black 格式，功能相同）。
-  - artifact：`image-edit-android-debug`，约 178 MiB（186,611,213 字节）。
-  - 下载：`gh run download 48468611123 -R Rylin512/image-edit-android -n image-edit-android-debug`
-  - **安装前必须先卸载旧版**：CI 每次构建都用新生成的 debug keystore，
-    签名不同；`adb uninstall org.imageedit.imageedit` 后再 `adb install`。
-  - 本地构建的验证包（离线可用，但只在这台设备的 `$TMPDIR` 里）：
-    `~/../usr/tmp/work/final1_signed.apk`（旧界面）/ `final2_signed.apk`
-    （含「更多」菜单）——设备迁移后不可用，以 CI artifact 为准。
-- **用户设备无线调试已断开**（2026-12-10 中午），重新连接后：
-  `adb pair <ip>:<pair-port> <code>`（密钥已保存，通常只需 `adb connect <ip>:<connect-port>`）。
-  Termux 里 `logcat` 按 UID 过滤，必须经 `adb shell logcat` 才能看应用日志。
-- 2026-12-10 已在真机（vivo V2408A / Android 17）上定位并修复了 4 类运行时问题：
+- **2026-12-10 傍晚的真机回归结果（本地构建包，全部修复已进 main）：**
+  - 已通过：启动、相册缩略图、打开 4096×3072 JPEG（Pillow）、16 位画布、
+    自动增强、双击放大/再双击回适应窗口、「更多」菜单与叶子动作（关于对话框）、
+    **保存到相册**（文件写入 `Pictures/ImageEdit/`，MediaStore 可查）。
+  - 未验证：双指缩放（adb 难以注入多点触控）、另存为/SAF、裁剪应用、文字/识别面板。
+  - 旧 CI artifact（run `48468611123`）里的 libc++ 是 r28c，**缺 `__hash_memory`，
+    启动会闪退**，已被本次修复取代；需要重新触发 `Android APK` 产出新包。
+  - **安装前必须先卸载旧版**：CI 每次构建都用新生成的 debug keystore。
+- **用户已转到另一台电脑 + USB 调试继续工作**：新机器上安装 platform-tools，
+  `adb devices` 确认授权后即可安装/抓日志；应用日志仍可用
+  `adb shell run-as org.imageedit.imageedit cat files/logs/app.log`。
+- 2026-12-10 已在真机（vivo V2408A / Android 17）上定位并修复了以下运行时问题：
   1. **启动崩溃**：APK 里的 `libc++_shared.so` 是 Qt wheel 自带的 NDK r27-beta1 版本，
      缺 `std::__ndk1::__hash_memory`，导致 `libshiboken6.abi3.so` 加载失败、进程闪退。
-     → 改用构建所用 NDK r28c 的 `libc++_shared.so`。
+     → 改用 NDK r30（clang 21）的 `libc++_shared.so`；r28c（clang 19）同样缺这个符号，
+     不能直接用。
   2. **pyjnius 导入失败**：p4a 的 genericndkbuild 补丁让 `jnius.so` 依赖
      `WebView_AndroidGetJNIEnv`，但 qt bootstrap 的 `libmain` 不导出它。
      → 新增 `android/jnienv_shim.c`（通过 Qt 的 `QtAndroidPrivate::javaVM()` 取 JNIEnv），
@@ -54,7 +52,8 @@
 - [ ] **保存/另存为（SAF）**
   - `file_access.choose_save_target` 仍用 `QFileDialog.getSaveFileName`。
     Qt 在 Android 上会拉起系统文件选择器；需确认返回 content URI 后能正常写入，
-    以及选择器打开期间 Qt 事件循环是否被阻塞。
+    以及选择器打开期间 Qt 事件循环是否被阻塞（用 USB 调试测试更方便）。
+- [ ] **双指缩放真机验证**（代码已实现 QPinchGesture；adb 只能测双击）。
 - [ ] **onnxruntime 与模型**
   - 当前 APK 没有 onnxruntime，所以即便把 `app/resources/models/*.onnx` 打包进来，
     人脸/抠图也不可用。需要先加 onnxruntime 的 p4a recipe，再在
@@ -75,9 +74,20 @@
 
 ## 已完成
 
+### 2026-12-10 — 保存到相册 / 编码回退 / 扁平菜单（真机回归）
+
+- JPEG 保存失败：`ImageDocument.save` 走 `QImage.save`，Android Qt 没有 JPEG 写插件。
+  → `codecs.fallback_encode` 在 Qt 写失败时用 Pillow 重新编码（JPEG/WebP/TIFF）。
+- MediaStore 插入失败：Android 17 的 `ContentValues` 没有 `put(String,int)`，
+  pyjnius 传 Python int 匹配不到 `put(String,Integer)`。
+  → 去掉 `IS_PENDING`，插入后立即可见（写入完成前的短暂不完整文件可接受）。
+- 「更多」菜单叶子动作不触发：**Android 上嵌套 QMenu 子菜单收不到合成触摸**；
+  → 改成扁平菜单（直接列 QAction），叶子动作恢复正常。
+- 已真机验证保存到相册：`Pictures/ImageEdit/IMG_...jpg` + MediaStore 行。
+
 ### 2026-12-10 — 启动崩溃 / pyjnius / JPEG 解码 / 手机菜单 / 触摸缩放
 
-- **启动崩溃（libc++）**：替换为 NDK r28c 的 `libc++_shared.so`。
+- **启动崩溃（libc++）**：替换为 NDK r30（clang 21）的 `libc++_shared.so`（r28c 不够新）。
 - **pyjnius**：新增 `android/jnienv_shim.c`，`android/postprocess_apk.py` 负责
   替换 libc++、加入 shim、重建 `libpybundle.so` 并给 `jnius.so` 加 DT_NEEDED；
   workflow 最后用 `zipalign` + `apksigner` 重签。

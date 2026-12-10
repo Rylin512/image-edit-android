@@ -8,7 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import QIODevice, QObject, QSaveFile, Signal
 from PySide6.QtGui import QImage
 
-from app.core import depth, depth_io, formats
+from app.core import codecs, depth, depth_io, formats
 from app.core.exif import ExifMetadata, embed_exif, read_exif, supports_exif_write
 from app.utils.files import save_format_for_path, write_bytes_atomically
 
@@ -194,11 +194,20 @@ class ImageDocument(QObject):
             return False
 
         if not save_image.save(output, image_format, quality):
-            logger.warning("Could not save image: %s (%s)", target, output.errorString())
+            # Qt builds without the dynamic imageformat plugins (Android)
+            # cannot write JPEG/WebP/TIFF; Pillow can.
+            reason = output.errorString()
             output.cancelWriting()
-            return False
-
-        if not output.commit():
+            data = codecs.fallback_encode(self._image, image_format, quality)
+            if data is None:
+                logger.warning("Could not save image: %s (%s)", target, reason)
+                return False
+            try:
+                write_bytes_atomically(target, data)
+            except OSError as exc:
+                logger.warning("Could not save image: %s (%s)", target, exc)
+                return False
+        elif not output.commit():
             logger.warning("Could not commit image: %s (%s)", target, output.errorString())
             return False
 

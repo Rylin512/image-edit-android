@@ -47,11 +47,15 @@ jobs:
           SDKMGR="$(command -v sdkmanager || true)"
           [ -n "$SDKMGR" ] || SDKMGR="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMGR" --licenses > /dev/null || true
+          # r28c builds the Python/Qt recipes. r30 is only used for its
+          # libc++_shared.so: the wheel's libshiboken6.abi3.so was built with
+          # a libc++ that exports std::__ndk1::__hash_memory, which r28c lacks.
           "$SDKMGR" --install \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0" \
-            "ndk;28.2.13676358"
+            "ndk;28.2.13676358" \
+            "ndk;30.0.16248370"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
 
       - name: Expose sdkmanager at the legacy SDK path
@@ -122,7 +126,9 @@ jobs:
           set -euo pipefail
           APK=$(find . -type f -name '*.apk' -not -path './.buildozer/*' -print -quit)
           [ -n "$APK" ] || { echo "No APK was produced"; exit 1; }
-          NDK_LIBCXX="$ANDROID_SDK_ROOT/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
+          NDK_LIBCXX="$ANDROID_SDK_ROOT/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
+          # Fail fast if the NDK stopped shipping the symbol shiboken6 needs.
+          readelf -Ws "$NDK_LIBCXX" | grep -q __hash_memory
           python android/postprocess_apk.py \
             --apk "$APK" \
             --libcxx "$NDK_LIBCXX" \

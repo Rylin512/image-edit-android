@@ -8,6 +8,7 @@ from app.core.codecs import (
     default_params,
     encode_image,
     encoder_for,
+    fallback_encode,
     format_filter,
     normalise_params,
 )
@@ -104,3 +105,21 @@ def test_pillow_webp_supports_lossless_when_installed() -> None:
     assert data[8:12] == b"WEBP"
     decoded = QImage.fromData(data)
     assert not decoded.isNull()
+
+
+def test_fallback_encode_writes_jpeg_through_pillow() -> None:
+    """Android's Qt has no writers, so the document falls back to Pillow."""
+    pytest.importorskip("PIL")
+
+    data = fallback_encode(make_image(), "jpeg", 90)
+
+    assert data is not None
+    assert data[:2] == b"\xff\xd8"
+
+
+def test_fallback_encode_returns_none_without_a_backend(monkeypatch) -> None:
+    import app.core.codecs as codecs
+
+    monkeypatch.setattr(codecs, "encoder_available", lambda spec: False)
+
+    assert codecs.fallback_encode(make_image(), "jpeg") is None

@@ -90,6 +90,26 @@ def encoder_for(key: str) -> EncoderSpec | None:
     return max(usable, key=lambda spec: spec.priority)
 
 
+def fallback_encode(image: QImage, key: str, quality: int | None = None) -> bytes | None:
+    """Encode with a non-Qt backend when Qt's writer plugin is missing.
+
+    Android's Qt build ships no imageformat plugins, so ``QImage.save`` cannot
+    write JPEG/WebP/TIFF. Pillow is bundled there and provides the same
+    formats. Returns ``None`` when no fallback backend is available.
+    """
+    specs = [
+        spec for spec in _ENCODERS.get(key, []) if spec.backend != "qt" and encoder_available(spec)
+    ]
+    if not specs:
+        return None
+    spec = max(specs, key=lambda item: item.priority)
+    mode = next((mode.key for mode in spec.modes if mode.key == LOSSY), spec.modes[0].key)
+    params = default_params(spec, mode)
+    if quality is not None and "quality" in params:
+        params["quality"] = int(quality)
+    return encode_image(image, spec, mode, params)
+
+
 def available_encoders() -> list[EncoderSpec]:
     """One encoder per format, in registration order, best backend first."""
     encoders: list[EncoderSpec] = []

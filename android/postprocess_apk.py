@@ -4,7 +4,8 @@ The stock output of ``pyside6-android-deploy`` has two problems for this app:
 
 * the bundled Qt libraries are built against a newer libc++ than the
   ``libc++_shared.so`` that ends up in the APK, so ``libshiboken6.abi3.so``
-  fails to load (missing ``std::__ndk1::__hash_memory``);
+  fails to load (missing ``std::__ndk1::__hash_memory``). NDK r30's libc++
+  (clang 21) has the symbol; r28c's does not;
 * p4a's ``genericndkbuild`` pyjnius patch expects the bootstrap to export
   ``WebView_AndroidGetJNIEnv``, but the ``qt`` bootstrap does not, so
   ``import jnius`` fails and Android media access silently degrades.

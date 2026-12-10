@@ -253,7 +253,10 @@ def save_to_album(
     values.put(columns.DISPLAY_NAME, display_name)
     values.put(columns.MIME_TYPE, mime_type)
     values.put(columns.RELATIVE_PATH, "Pictures/ImageEdit")
-    values.put(columns.IS_PENDING, 1)
+    # IS_PENDING needs a java.lang.Integer, which pyjnius unboxes to a Python
+    # int and then cannot match to ContentValues.put(String, Integer) on
+    # Android 17. Leave it unset: the row becomes visible when the write
+    # finishes instead of being hidden while pending.
 
     content = resolver()
     uri = content.insert(media.EXTERNAL_CONTENT_URI, values)
@@ -283,17 +286,6 @@ def save_to_album(
         if output is not None:
             output.close()
 
-    try:
-        values.clear()
-        values.put(columns.IS_PENDING, 0)
-        content.update(uri, values, None, None)
-    except Exception:  # pragma: no cover - device/provider specific
-        logger.exception("Could not publish the album image")
-        try:
-            content.delete(uri, None, None)
-        except Exception:
-            logger.debug("Could not delete the unpublished album entry", exc_info=True)
-        return None
     return str(uri.toString())
 
 

@@ -7,7 +7,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QRect, QRectF, QSettings, QSize, Qt, QTimer
+from PySide6.QtCore import QByteArray, QPoint, QRect, QRectF, QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import (
     QCloseEvent,
     QDragEnterEvent,
@@ -26,7 +26,6 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QToolBar,
     QToolButton,
-    QWidget,
 )
 
 from app import __version__
@@ -117,6 +116,8 @@ class MainWindow(RecognitionMixin, QMainWindow):
         self._titlebar_themed = False
         self._crop_purpose = "crop"
         self._crop_menu_button: QToolButton | None = None
+        self._overflow_button: QToolButton | None = None
+        self._overflow_menu: QMenu | None = None
         self._adjust_dialog: AdjustDialog | None = None
         self._adjust_values: tuple[int, int, int, int] = (0, 0, 0, 0)
         self._text_dialog: TextToolDialog | None = None
@@ -844,8 +845,8 @@ class MainWindow(RecognitionMixin, QMainWindow):
             toolbar.addSeparator()
             self._add_crop_button(toolbar)
             self._actions.add_to_toolbar(toolbar, "image.auto", "image.mosaic")
-            toolbar.addSeparator()
-            self._actions.add_to_toolbar(toolbar, "view.zoom_out", "view.zoom_in", "view.fit")
+            # No zoom buttons: pinch and double-tap cover them, and every icon
+            # here would push the "more" button off a phone-width toolbar.
             self._add_overflow_menu(toolbar)
             self.addToolBar(toolbar)
             return
@@ -898,35 +899,95 @@ class MainWindow(RecognitionMixin, QMainWindow):
         """An on-screen entry point for the actions the phone layout trims.
 
         Android turns ``QMenuBar`` into an options menu, which devices without
-        a MENU key cannot open, so the compact toolbar gets a menu button that
-        offers the same menu tree.
+        a MENU key cannot open. The popup is flat on purpose: nested submenus
+        do not receive the synthetic touch reliably on Android, while a flat
+        list of the same QActions behaves like the toolbar menus.
         """
         popup = QMenu(self)
-        for key in ("file", "edit", "image", "view", "help"):
-            popup.addMenu(self._clone_menu(self._actions.menu(key), popup))
+        add = popup.addAction
+        actions = self._actions
+
+        for key in (
+            "file.open",
+            "file.save",
+            "file.save_album",
+            "file.save_as",
+            "file.export_size",
+            "file.compress",
+        ):
+            add(actions.action(key))
+        popup.addSeparator()
+        for key in ("edit.undo", "edit.redo"):
+            add(actions.action(key))
+        popup.addSeparator()
+        for key in ("image.auto", "image.crop.free", "image.adjust", "image.resize"):
+            add(actions.action(key))
+        popup.addSeparator()
+        for key in (
+            "image.rotate_left",
+            "image.rotate_right",
+            "image.rotate_180",
+            "image.flip_horizontal",
+            "image.flip_vertical",
+        ):
+            add(actions.action(key))
+        popup.addSeparator()
+        for key in (
+            "image.grayscale",
+            "image.invert",
+            "image.equalize",
+            "image.denoise.mean",
+            "image.denoise.gaussian",
+            "image.denoise.median",
+        ):
+            add(actions.action(key))
+        popup.addSeparator()
+        for key in ("image.mosaic", "image.text", "image.exif"):
+            add(actions.action(key))
+        popup.addSeparator()
+        for key in (
+            "image.face_auto",
+            "image.face_manual",
+            "image.cutout_auto",
+            "image.cutout_manual",
+        ):
+            add(actions.action(key))
+        popup.addSeparator()
+        for key in (
+            "view.zoom_in",
+            "view.zoom_out",
+            "view.actual_size",
+            "view.fit",
+            "view.histogram",
+            "view.opengl",
+        ):
+            add(actions.action(key))
+        popup.addSeparator()
+        for key in ("help.about", "file.exit"):
+            add(actions.action(key))
 
         button = QToolButton(toolbar)
         button.setObjectName("overflow_menu_button")
         button.setIcon(make_icon("menu"))
         button.setIconSize(QSize(22, 22))
         button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-        button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        button.setMenu(popup)
         button.setToolTip("更多操作")
+        button.setMenu(popup)
+        # Open the menu after the tap completes. With InstantPopup the menu
+        # pops under the finger and the release selects its first entry.
+        button.clicked.connect(self._show_overflow_menu)
         toolbar.addWidget(button)
+        self._overflow_button = button
+        self._overflow_menu = popup
 
-    def _clone_menu(self, source: QMenu, parent: QWidget) -> QMenu:
-        """Copy a menu tree while sharing the underlying ``QAction`` objects."""
-        clone = QMenu(source.title(), parent)
-        for action in source.actions():
-            submenu = action.menu()
-            if submenu is not None:
-                clone.addMenu(self._clone_menu(submenu, clone))
-            elif action.isSeparator():
-                clone.addSeparator()
-            else:
-                clone.addAction(action)
-        return clone
+    def _show_overflow_menu(self) -> None:
+        button = self._overflow_button
+        menu = self._overflow_menu
+        if button is None or menu is None:
+            return
+        # popup() avoids a nested event loop; exec() positioned the menu in a
+        # way that made taps land on the wrong window on Android.
+        menu.popup(button.mapToGlobal(QPoint(0, button.height())))
 
     def _build_status_bar(self) -> None:
         self._cursor_label = QLabel("")

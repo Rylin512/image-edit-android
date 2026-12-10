@@ -29,7 +29,8 @@ The build runs on GitHub Actions (`.github/workflows/android.yml`) because
 Requirements pinned by the tool:
 
 - PySide6/Shiboken Android `aarch64` wheels from `download.qt.io` (not on PyPI)
-- Android NDK `28.2.13676358` (r28c) and SDK platform 35
+- Android NDK `28.2.13676358` (r28c) to build, and `30.0.16248370` (r30)
+  only for its `libc++_shared.so`, plus SDK platform 35
 - JDK 21
 
 `android/patch_deploy.py` extends the hard-coded buildozer requirements
@@ -47,7 +48,8 @@ post-processed before signing:
 
 - the Qt wheel ships a `libc++_shared.so` built with NDK r27-beta1 while
   `libshiboken6.abi3.so` needs `std::__ndk1::__hash_memory`, so
-  `android/postprocess_apk.py` swaps in the NDK r28c library;
+  `android/postprocess_apk.py` swaps in the NDK r30 (clang 21) library
+  (r28c's libc++ lacks the symbol);
 - p4a's pyjnius patch expects the generic bootstrap to export
   `WebView_AndroidGetJNIEnv`, which the `qt` bootstrap does not, so
   `android/jnienv_shim.c` provides it through Qt's `QtAndroidPrivate::javaVM()`
