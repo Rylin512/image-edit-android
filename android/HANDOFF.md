@@ -1,0 +1,90 @@
+# Android 移植交接说明
+
+最后更新：2026-12-10（跨设备交接）
+
+本文件给「换一台设备继续干活」用。进度和待办以
+[`TODO.md`](TODO.md) 为准；这里只记那些不看代码很难重建的上下文。
+
+## 目标与环境
+
+- 仓库是桌面版 `Rylin512/image-edit` 的 Android 移植副本（不是 fork），
+  P0 目标是用 Qt 官方的 `pyside6-android-deploy` 产出 debug APK。
+- 构建只在 CI 上做（`.github/workflows/android.yml`，手动触发），
+  因为该工具只支持 Linux/macOS；Termux/Android 本机没有 PySide6，
+  桌面测试也只能靠 CI 的 `main CI` workflow。
+- 构建链：PySide6/Shiboken 6.12.1 Android aarch64 wheel + NDK r28c
+  (`28.2.13676358`) + JDK 21 + CPython 3.14。
+- 当前 CI 包：run `48468611123`，artifact `image-edit-android-debug`
+  （约 178 MiB）。每次构建都会新生成 debug keystore，**换包必须先卸载**。
+
+## 常用命令
+
+```bash
+# 触发构建并下载
+gh workflow run "Android APK"
+gh run watch
+gh run download <run-id> -n image-edit-android-debug
+
+# 无线调试（无线调试主页的端口和配对弹窗的端口不同）
+adb pair <ip>:<pair-port> <6 位配对码>
+adb connect <ip>:<connect-port>
+adb devices
+
+# 安装（签名每次不同）
+adb uninstall org.imageedit.imageedit
+adb install <apk>
+
+# 启动与日志
+adb shell am start -n org.imageedit.imageedit/org.kivy.android.PythonActivity
+adb shell pidof org.imageedit.imageedit
+adb logcat -d | grep "python  :"        # Python 日志 tag
+adb exec-out screencap -p > screen.png
+adb shell run-as org.imageedit.imageedit \
+  cat /data/data/org.imageedit.imageedit/files/logs/app.log
+```
+
+Termux 自己的 `logcat` 只能看到 Termux 的日志（Android 按 UID 过滤），
+必须通过 `adb shell` 执行。`am start`/`pm` 用 Termux 的包装脚本可以，
+但读不到别的应用日志。
+
+## 运行时已经踩过的坑（都已在代码里修）
+
+1. **启动即闪退**：APK 里的 `libc++_shared.so` 来自 Qt wheel（NDK r27-beta1），
+   缺 `std::__ndk1::__hash_memory`，`libshiboken6.abi3.so` 加载失败。
+   `android/postprocess_apk.py` 在打包后替换成 NDK r28c 的 libc++。
+2. **`import jnius` 失败**：p4a 的 genericndkbuild 补丁让 `jnius.so` 依赖
+   `WebView_AndroidGetJNIEnv`，qt bootstrap 的 `libmain` 不导出。
+   `android/jnienv_shim.c` 通过 `QtAndroidPrivate::javaVM()` 提供该符号；
+   postprocess 用 `patchelf --add-needed` 让 `jnius.so` 依赖 shim。
+   注意：只靠 `ctypes.CDLL(..., RTLD_GLOBAL)` 预加载**不能**解析，
+   必须写进 ELF 的 DT_NEEDED。
+3. **JPEG 打不开**：Android Qt wheel 不带动态 imageformat 插件，
+   `QImageReader.supportedImageFormats()` 只有 bmp/pbm/pgm/png/ppm/xbm/xpm。
+   `app/core/formats.py` 在 Qt 失败且 Pillow 可用时回退 Pillow
+   （`decoder="pillow"`）；相册缩略图改为 PNG 缓存。
+4. **手机没有菜单入口**：Android 把 `QMenuBar` 变成原生 options menu，
+   没有 MENU 键的手机打不开。紧凑工具栏新增「更多」（`overflow_menu_button`），
+   用 `_clone_menu` 复用同一套 QAction。
+5. **APK 内 `private.tar` 是 gzip 流的 tar**，p4a 用 jtar 读取；重建时必须用
+   USTAR 格式（见 `android/postprocess_apk.py` 与本地验证），GNU tar 会让文件名错乱。
+6. **`private.version` 缓存**：p4a 按资源里的版本决定是否解包 `private.tar`，
+   本地替换 `assets/private.tar` 做实验时必须先卸载应用（或清数据），
+   否则运行的还是旧的解包结果。
+
+## 已验证 / 待验证
+
+- 已验证（真机 vivo V2408A / Android 17，本地补丁包）：
+  启动、相册 1000 张网格、缩略图、打开 4096×3072 JPEG（Pillow，16 位画布）、
+  自动增强、GLES 上下文（`backend=gles deep=True`）。
+- 待验证（新 CI 包）：保存到相册、另存为（SAF/`QFileDialog`）、
+  双指缩放、双击回退、裁剪/文字/识别面板、返回键与输入法。
+- 已知未完成：onnxruntime（没有它，`.onnx` 模型打包也没用）、RAW、Pillow 专属格式；
+  `tests/` 等开发文件仍被打进 APK；每次构建 keystore 不同。
+
+## 建议的下一步顺序
+
+1. 用新 CI 包做一轮真机回归，把结果补进 `TODO.md`。
+2. 修「保存到相册 / 另存为」在真机上的问题（有缺陷先记 TODO）。
+3. 给 buildozer 默认 spec 加 `source.exclude_dirs = tests,android,scripts`，减小 APK。
+4. 评估 onnxruntime recipe；再决定是否打包模型。
+5. 最后再碰 RAW / AVIF / HEIF / JPEG XL。

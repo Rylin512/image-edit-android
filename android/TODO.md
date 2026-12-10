@@ -10,8 +10,21 @@
 
 ## 当前进行中（下次先看这里）
 
-- **真机启动链路已修好，但新 CI 包还没产出/回归。**
-  2026-12-10 在真机（vivo V2408A / Android 17）上定位并修复了 4 类问题：
+- **新 CI 包已构建成功，等待真机回归。**
+  - run [48468611123](https://github.com/Rylin512/image-edit-android/actions/runs/48468611123)
+    （workflow_dispatch，commit `cb32442`；之后的 `f88ef86` 只改了
+    `postprocess_apk.py` 的 Black 格式，功能相同）。
+  - artifact：`image-edit-android-debug`，约 178 MiB（186,611,213 字节）。
+  - 下载：`gh run download 48468611123 -R Rylin512/image-edit-android -n image-edit-android-debug`
+  - **安装前必须先卸载旧版**：CI 每次构建都用新生成的 debug keystore，
+    签名不同；`adb uninstall org.imageedit.imageedit` 后再 `adb install`。
+  - 本地构建的验证包（离线可用，但只在这台设备的 `$TMPDIR` 里）：
+    `~/../usr/tmp/work/final1_signed.apk`（旧界面）/ `final2_signed.apk`
+    （含「更多」菜单）——设备迁移后不可用，以 CI artifact 为准。
+- **用户设备无线调试已断开**（2026-12-10 中午），重新连接后：
+  `adb pair <ip>:<pair-port> <code>`（密钥已保存，通常只需 `adb connect <ip>:<connect-port>`）。
+  Termux 里 `logcat` 按 UID 过滤，必须经 `adb shell logcat` 才能看应用日志。
+- 2026-12-10 已在真机（vivo V2408A / Android 17）上定位并修复了 4 类运行时问题：
   1. **启动崩溃**：APK 里的 `libc++_shared.so` 是 Qt wheel 自带的 NDK r27-beta1 版本，
      缺 `std::__ndk1::__hash_memory`，导致 `libshiboken6.abi3.so` 加载失败、进程闪退。
      → 改用构建所用 NDK r28c 的 `libc++_shared.so`。
