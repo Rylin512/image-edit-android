@@ -1,43 +1,29 @@
 # Android 格式与相册能力 TODO
 
-最后更新：2026-12-10 02:45 CST
+最后更新：2026-12-10 08:00 CST
 
 用法：
 
 - 每完成一项，从「待办」删掉，并在「已完成」下记录：做了什么、日期/提交、已知缺陷、还需要什么验证。
 - 下次开对话先读本文件和 memory 里的 `image-edit-android-apk`，再继续。
-- 真机验证统一在 APK 构建恢复后进行（`Android APK` workflow 目前手动触发）。
+- `Android APK` workflow 目前手动触发；构建已能成功产出 debug APK。
 
 ## 当前进行中（下次先看这里）
 
-- **APK 构建历史**
-  - run `48377634711`（commit `86fd7b7`）失败：工作流把下载的 wheel 改名成
-    `pyside6-android.whl`，`pyside6-android-deploy` 需要从 wheel 文件名里解析
-    `aarch64`，因此报错 “PySide wheel corrupted. Wheel name should end with platform name”。
-  - 修复：保留原始 wheel 文件名（commit `705749f`）。
-  - run `48378982015`（commit `705749f`）失败：buildozer 1.6 只认
-    `<sdk>/tools/bin/sdkmanager`，runner 的 sdkmanager 在 `cmdline-tools/latest/bin`，
-    于是报 “sdkmanager is not installed”。
-  - 修复：工作流新增兼容软链 `tools/bin`、`tools/lib` → `cmdline-tools/latest/...`（commit `d79a9e9`）。
-  - run `48380876847`（commit `d79a9e9`）失败：buildozer 1.6 把预览包
-    `build-tools;38.0.0rc1` 当成最新稳定版去安装，`sdkmanager` 报
-    “Failed to find package”（预览包需要 `--channel=3`）。
-  - 修复：`android/patch_deploy.py` 给已安装的 buildozer 打补丁，过滤
-    rc/alpha/beta 版本的 build-tools；工作流预装 `buildozer==1.6.0` 以便补丁生效（commit `cfb2c23`）。
-  - run `48383487392`（commit `cfb2c23`）失败：进入 p4a 编译后，`libffi` 的
-    `autogen.sh` 报 `possibly undefined macro: LT_SYS_SYMBOL_USCORE`，缺少
-    `libltdl-dev`。
-  - 修复：工作流安装 `automake autoconf libtool libltdl-dev libffi-dev`，修复后重新触发。
-  - 下次先执行：`gh run list -R Rylin512/image-edit-android --workflow "Android APK" --limit 3`
-    找到最新 run。
-  - 成功 → `gh run download <run-id> -R Rylin512/image-edit-android -n image-edit-android-debug`，
-    然后按下面的「真机验证」项测试。
-  - 失败 → `gh run view <run-id> -R Rylin512/image-edit-android --log-failed`。优先检查：
-    1. `pyjnius` / `Pillow` / `libwebp` / `numpy` 在 CPython 3.14 下的编译
-    2. `android/patch_deploy.py` 的两个 patch 是否匹配 PySide6 6.12.1 的实际源码
-    3. manifest 里三个媒体权限是否生效
-- **桌面 CI run `48377525005`**（commit `86fd7b7`）：触发时进行中，下次一并确认是否全绿。
-- 2026-12-10 凌晨用户去睡觉；已留 15 分钟一次的轻量监控，构建结束后记录结果。
+- **APK 构建成功：run `48428313073`**（commit `219f291`，2026-12-10）
+  - https://github.com/Rylin512/image-edit-android/actions/runs/48428313073
+  - artifact：`image-edit-android-debug`，约 **177.5 MiB**，未过期
+  - 下载：`gh run download 48428313073 -R Rylin512/image-edit-android -n image-edit-android-debug`
+  - debug 签名、arm64-v8a，可直接 sideload。
+  - 下一步：真机验证（见下方待办）。
+- **构建期间修复的问题**（详见下方 Done 记录）：
+  1. wheel 文件名被改导致 ABI 解析失败
+  2. sdkmanager 旧路径
+  3. buildozer 误装预览版 build-tools
+  4. libffi 缺少 libltdl-dev
+- **未验证**：APK 运行时——pyjnius、相册权限、SAF 读写、保存到相册、Pillow 编码、
+  GLES Qt 封装。需要用户在设备上安装后确认。
+- 桌面 CI 与 APK 构建独立；最新 commit 的桌面测试以 Actions 最新 CI run 为准。
 
 ## 待办
 
@@ -58,6 +44,17 @@
 
 ## 已完成
 
+### 2026-12-10 — APK debug 构建成功
+
+- run `48428313073`（commit `219f291`）产出 `image-edit-android-debug`（约 177.5 MiB）。
+- 构建链：PySide6 6.12.1 Android wheel + NDK r28c + JDK 21 + CPython 3.14；
+  buildozer requirements 含 numpy、pyjnius、Pillow、libwebp。
+- 期间修复：wheel 文件名、sdkmanager 旧路径、buildozer 预览版 build-tools、libltdl-dev。
+- 已知缺陷：
+  - debug 签名，仅 arm64-v8a。
+  - 运行时功能未验证（pyjnius/MediaStore/SAF/相册、Pillow 编码、GLES Qt 封装）。
+  - APK 约 177 MiB；Pillow/libwebp 增加体积。
+
 ### 2026-12-10 — 保存到相册（MediaStore insert）
 
 - 文件菜单新增「保存到相册」，写入 `Pictures/ImageEdit`，不覆盖原图。
@@ -74,7 +71,7 @@
 - 现有 `codecs` 注册表会自动优先使用 Pillow 的 PNG/JPEG/WebP/TIFF 编码器；
   桌面没有 Pillow 时行为不变。
 - 已知缺陷：
-  - APK 尚未构建验证；p4a recipe 固定 Pillow 11.3.0（其 Python 3.14 支持是 preview）。
+  - APK 构建已验证（Pillow 11.3.0 在 CPython 3.14 下编译通过）；运行时编码尚未真机验证。
   - AVIF / JPEG 2000 / HEIF / JPEG XL 仍不可用（见待办）。
   - APK 体积会增加；`libwebp` 让 Pillow 支持 WebP，Qt 仍是回退。
 
