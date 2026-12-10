@@ -145,19 +145,23 @@ Termux 自己的 `logcat` 只能看到 Termux 的日志（Android 按 UID 过滤
   同一包上 MENU 硬件键能打开「更多」菜单；`ACTION_VIEW` 冷启动能把
   content URI 图片直接送进编辑器（`image-edit-share-*`）。返回键在
   onKeyDown 补丁下不再弹 p4a toast，监听器注册问题已在 `4aa00d9` 修复。
-- 待验证（最终包 run `48570893048`，commit `537dec4`，306.9 MB）：返回键、
-  MENU 键、从相册/其他应用「分享 / 打开方式」进入编辑器、HEIC/AVIF 打开，
-  以及上一轮遗留的双指缩放（adb 难以注入多点触控）、裁剪应用、文字/识别面板。
-  已静态校验 manifest 的 intent filters / back 标志、`BackPressedListener`、
-  `FaceBridge`、HEIC 解码模块和 libc++。装包前先 `adb uninstall`。
+- 2026-12-11 凌晨收工：adb 已断开；手机当前装的是 `4aa00d9`。最终包
+  run `48585882087`（commit `19ca0ac`）还在构建，包含 JNI 回调直接调用 +
+  `PythonActivity.mActivity`、系统照片选择器、分享出去。下次先下载该
+  artifact、`adb uninstall` 后安装，再回归。
+- 待验证（最终包 `19ca0ac`）：返回键的会话取消/主界面关闭、系统照片选择器、
+  运行中收到新分享 Intent、「分享图片…」系统分享面板、MENU 键，以及上一轮
+  遗留的双指缩放（adb 难以注入多点触控）、裁剪应用、文字/识别面板。
 - 注意：run `48468611123` 的 artifact 用的是 r28c libc++，启动会闪退，已过时。
 - 已知未完成：onnxruntime（没有它，`.onnx` 模型打包也没用）、RAW、Pillow 专属格式；
   `tests/` 等开发文件仍被打进 APK；每次构建 keystore 不同。
 
 ## 建议的下一步顺序
 
-1. 用新 CI 包做一轮真机回归，把结果补进 `TODO.md`。
-2. 修「保存到相册 / 另存为」在真机上的问题（有缺陷先记 TODO）。
-3. 给 buildozer 默认 spec 加 `source.exclude_dirs = tests,android,scripts`，减小 APK。
-4. 评估 onnxruntime recipe；再决定是否打包模型。
-5. 最后再碰 RAW / AVIF / HEIF / JPEG XL。
+1. 下载 run `48585882087` 的 artifact，安装后回归返回键/照片选择器/分享面板。
+2. 回归双指缩放、裁剪应用、文字/识别面板；补 `TODO.md`。
+3. 清理手机上的测试图片和 MediaStore 行（清单见 `TODO.md`）。
+4. 给 buildozer 默认 spec 加 `source.exclude_dirs = tests,scripts,.github`，
+   减小 APK（保留 `android/`，Java 桥接类和 manifest 片段从这里取）。
+5. 评估 onnxruntime recipe（u2netp 抠图）；再决定是否打包模型。
+6. 最后再碰 RAW / JPEG XL / JPEG 2000 / HEIF 编码。

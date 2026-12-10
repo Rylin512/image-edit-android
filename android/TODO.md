@@ -1,6 +1,6 @@
 # Android 格式与相册能力 TODO
 
-最后更新：2026-12-10 晚
+最后更新：2026-12-11 凌晨
 
 用法：
 
@@ -10,6 +10,20 @@
 
 ## 当前进行中（下次先看这里）
 
+- **2026-12-11 凌晨收工状态：**
+  - 最终 APK 构建 run `48585882087`（commit `19ca0ac`）仍在进行；包含
+    JNI 回调直接调用 + `PythonActivity.mActivity`、系统照片选择器、
+    「分享图片…」、Ubuntu 24.04 runner pin。完成后下载：
+    `gh run download 48585882087 -R Rylin512/image-edit-android -n image-edit-android-debug`
+  - 手机上当前安装的是 `4aa00d9`（**不是最终包**）；下次先
+    `adb uninstall org.imageedit.imageedit` 再安装最终包。
+  - 用户已在 2026-12-11 凌晨断开 adb；下次连接后继续。
+  - **待清理的手机测试文件**：`/sdcard/Download/test-heic.heic`、
+    `test-heic2.heic`、`test-avif.avif`、`face-test.jpg`、`face-test.webp`，
+    以及 `Pictures/ImageEdit/face-test.jpg`（含 MediaStore 行）。
+  - **下次真机回归顺序**：安装最终包 → 返回键（会话取消/主界面关闭）→
+    系统照片选择器 → 运行中新分享 Intent →「分享图片…」→ MENU 键 →
+    双指缩放 → 裁剪应用 → 文字/识别面板。
 - **2026-12-10 夜间修复（代码与本地测试完成，等待新 CI 包真机回归）：**
   - **相册选择器无法上下滑动**：`GalleryDialog` 的列表 viewport 没有触摸滚动器。
     已用 `QScroller.grabGesture(..., TouchGesture)` 接管手指拖动。
@@ -101,9 +115,10 @@
       （日志 `image-edit-share-*`）。
     - 返回键在只打了 p4a onKeyDown 补丁、监听器尚未注册时会直接退出
       （不再弹 p4a 的 toast），说明按键拦截已解除。
-  - **尚未真机验证（回调修复新包）**：返回键的会话取消/主界面关闭（直接回调 +
-    `PythonActivity.mActivity`）、系统照片选择器、运行中收到新分享 Intent、
-    系统分享面板、双指缩放、裁剪应用、文字/识别面板。
+  - **尚未真机验证（最终包 run `48585882087`，commit `19ca0ac`）**：返回键的
+    会话取消/主界面关闭（直接回调 + `PythonActivity.mActivity`）、系统照片
+    选择器、运行中收到新分享 Intent、系统分享面板、双指缩放、裁剪应用、
+    文字/识别面板。
 - **2026-12-10 傍晚的真机回归结果（本地构建包，全部修复已进 main）：**
   - 已通过：启动、相册缩略图、打开 4096×3072 JPEG（Pillow）、16 位画布、
     自动增强、双击放大/再双击回适应窗口、「更多」菜单与叶子动作（关于对话框）、
