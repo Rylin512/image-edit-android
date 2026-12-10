@@ -10,6 +10,10 @@ cannot hand a Java ``Face[]`` back to Python, so the bridge runs
 ``android.media.FaceDetector`` and returns a primitive ``float[]``. The
 generated spec gets ``android.add_src`` pointing at that directory.
 
+Android 13+ also needs ``android:enableOnBackInvokedCallback="true"`` on the
+``<application>`` element so the predictive-back callback is honoured; the
+buildozer option injects ``android/extra_manifest_application.xml``.
+
 buildozer 1.6 also treats preview build-tools (``38.0.0rc1``) as the newest
 stable package and fails to install it. Filter prereleases so it keeps a
 stable build-tools version instead.
@@ -45,6 +49,11 @@ PERMISSIONS_NEW = (
 PERMISSIONS_ANCHOR = '        self.set_value("app", "android.permissions", permissions)'
 JAVA_SRC_DIR = (Path(__file__).resolve().parent / "java").as_posix()
 ADD_SRC_LINE = f'        self.set_value("app", "android.add_src", "{JAVA_SRC_DIR}")'
+EXTRA_MANIFEST = (Path(__file__).resolve().parent / "extra_manifest_application.xml").as_posix()
+EXTRA_MANIFEST_LINE = (
+    f'        self.set_value("app", "android.extra_manifest_application_arguments", '
+    f'"{EXTRA_MANIFEST}")'
+)
 
 BUILDOZER_OLD = (
     "            version = package_name.split(';')[1]\n"
@@ -75,11 +84,18 @@ def _patch_deploy_tool(site_roots: set[Path]) -> tuple[list[Path], list[Path]]:
             if not permissions_ok and PERMISSIONS_OLD in text:
                 text = text.replace(PERMISSIONS_OLD, PERMISSIONS_NEW)
                 permissions_ok = True
-            add_src_ok = "android.add_src" in text
-            if not add_src_ok and PERMISSIONS_ANCHOR in text:
-                text = text.replace(PERMISSIONS_ANCHOR, PERMISSIONS_ANCHOR + "\n" + ADD_SRC_LINE, 1)
-                add_src_ok = True
-            if not (requirements_ok and permissions_ok and add_src_ok):
+            settings_ok = True
+            for key, line in (
+                ("android.add_src", ADD_SRC_LINE),
+                ("android.extra_manifest_application_arguments", EXTRA_MANIFEST_LINE),
+            ):
+                if key in text:
+                    continue
+                if PERMISSIONS_ANCHOR not in text:
+                    settings_ok = False
+                    break
+                text = text.replace(PERMISSIONS_ANCHOR, PERMISSIONS_ANCHOR + "\n" + line, 1)
+            if not (requirements_ok and permissions_ok and settings_ok):
                 print(f"Could not find the blocks to patch in {path}", file=sys.stderr)
                 continue
             handled.append(path)

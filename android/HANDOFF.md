@@ -71,9 +71,12 @@ Termux 自己的 `logcat` 只能看到 Termux 的日志（Android 按 UID 过滤
 6. **`private.version` 缓存**：p4a 按资源里的版本决定是否解包 `private.tar`，
    本地替换 `assets/private.tar` 做实验时必须先卸载应用（或清数据），
    否则运行的还是旧的解包结果。
-7. **Android 返回键**：Qt Widgets 默认不处理 `Qt.Key_Back`，裁剪/对话框打开时
-   按返回可能直接结束 Activity。`app/platform/android/navigation.py` 安装应用级
-   过滤器，按「弹出菜单 → 对话框 → 裁剪/文字/识别会话 → 主窗口关闭」处理；
+7. **Android 返回键**：Android 13+ 的预测性返回走 `OnBackInvokedDispatcher`，
+   不会给 Qt 发送 `Qt.Key_Back`；只写 `keyPressEvent`/事件过滤器时，返回键会被
+   系统接管（真机表现为「再按一次退出」）。`app/platform/android/back_callback.py`
+   注册 `OnBackInvokedCallback`，`android/extra_manifest_application.xml` 打开
+   `enableOnBackInvokedCallback`。`navigation.py` 的过滤器仍负责硬件键盘和老系统，
+   两者共用同一套顺序：「弹出菜单 → 对话框 → 裁剪/文字/识别会话 → 主窗口关闭」。
    MENU 硬件键打开「更多」菜单。改这里后跑 `tests/test_android_navigation.py`。
 8. **人脸检测**：APK 不带 OpenCV/onnxruntime，内置启发式检测器在真实人像上
    基本不可用。Android 端改用 `android.media.FaceDetector`：pyjnius 无法把

@@ -21,8 +21,11 @@ def test_adds_the_java_bridge_source_directory(tmp_path) -> None:
     text = spec_writer.read_text(encoding="utf-8")
     assert '"android.add_src"' in text
     assert patch_deploy.JAVA_SRC_DIR in text
+    assert '"android.extra_manifest_application_arguments"' in text
+    assert patch_deploy.EXTRA_MANIFEST in text
 
-    # Running it again must not duplicate the setting.
+    # Running it again must not duplicate the settings.
     _, again = patch_deploy._patch_deploy_tool({tmp_path})
     assert again == []
     assert text.count('"android.add_src"') == 1
+    assert text.count('"android.extra_manifest_application_arguments"') == 1

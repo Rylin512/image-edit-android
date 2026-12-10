@@ -47,3 +47,28 @@ def test_back_at_the_root_closes_the_window(window) -> None:
 
     assert window.handle_android_back() is True
     assert not window.isVisible()
+
+
+def test_native_dispatch_cancels_a_recognition_session(qapp, window, sample_image_path) -> None:
+    assert window.load_path(sample_image_path)
+    window.show()
+    window._begin_face_manual()
+    assert window._canvas.is_recognising
+
+    AndroidNavigationFilter(qapp).dispatch_back()
+    qapp.processEvents()
+
+    assert not window._canvas.is_recognising
+    assert window._recognition_kind is None
+
+
+def test_native_dispatch_rejects_a_visible_dialog(qapp, window) -> None:
+    window.show()
+    dialog = QDialog(window)
+    dialog.setModal(False)
+    dialog.show()
+
+    AndroidNavigationFilter(qapp).dispatch_back()
+    qapp.processEvents()
+
+    assert not dialog.isVisible()

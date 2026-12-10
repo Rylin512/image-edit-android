@@ -28,6 +28,9 @@
   - **Android 返回键/菜单键**：新增 `app/platform/android/navigation.py` 应用级
     过滤器。返回键依次关闭弹出菜单、对话框、裁剪/文字/识别会话，最后在主界面
     走正常关闭流程（保留未保存提示）；MENU 硬件键打开「更多」菜单。
+    Android 13+ 的预测性返回不经过 `Qt.Key_Back`，所以另加
+    `app/platform/android/back_callback.py` 注册 `OnBackInvokedCallback`，并在
+    manifest 注入 `android:enableOnBackInvokedCallback="true"`。
   - 本地验证：`321 passed / 11 skipped`，black/ruff 通过；Java 桥接类已用
     SDK 35 的 `android.jar` 通过 `javac` 编译检查。
   - **新 CI 包已构建成功**：run `48480349048`（commit `86bb601`），artifact
@@ -112,7 +115,9 @@
 - WebP：Pillow 回退不再把 Qt 的 `-1`（编码器默认）夹到质量 1。
 - Android 导航：应用级过滤器处理 `Key_Back` / `Key_Menu`。返回键先关弹出菜单和
   对话框，再取消裁剪/文字/识别会话；在主界面触发正常关闭（含未保存提示）。
-  MENU 键打开紧凑工具栏的「更多」菜单。新增 `tests/test_android_navigation.py`。
+  MENU 键打开紧凑工具栏的「更多」菜单。Android 13+ 另注册
+  `OnBackInvokedCallback`（预测性返回不发送 `Qt.Key_Back`），manifest 打开
+  `enableOnBackInvokedCallback`。新增 `tests/test_android_navigation.py`。
 - 已知缺陷：
   - 以上改动尚未真机验证（用户 adb 已断开）；需要用新 CI 包确认相册滚动、
     人脸框位置、抠图对齐和 WebP 另存为。

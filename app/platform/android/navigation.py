@@ -14,8 +14,13 @@ overflow button.
 
 from __future__ import annotations
 
+import logging
+import sys
+
 from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtWidgets import QApplication, QDialog, QWidget
+
+logger = logging.getLogger(__name__)
 
 
 class AndroidNavigationFilter(QObject):
@@ -40,7 +45,7 @@ class AndroidNavigationFilter(QObject):
             return False
         return bool(opener())
 
-    def _go_back(self, watched: QObject) -> bool:
+    def _go_back(self, watched: QObject | None) -> bool:
         popup = QApplication.activePopupWidget()
         if popup is not None:
             popup.close()
@@ -51,6 +56,13 @@ class AndroidNavigationFilter(QObject):
             modal.reject()
             return True
 
+        # Modeless dialogs (colour/text) do not count as modal, but Back while
+        # one is focused should still dismiss it.
+        active = QApplication.activeWindow()
+        if isinstance(active, QDialog):
+            active.reject()
+            return True
+
         # A key event can be delivered straight to a (modeless) dialog or one of
         # its children; close that dialog before looking at the main window.
         target = self._top_level(watched)
@@ -58,12 +70,22 @@ class AndroidNavigationFilter(QObject):
             target.reject()
             return True
 
-        window = self._main_window(target)
+        # The predictive-back callback has no widget to inspect; reject a
+        # visible dialog directly if the platform did not mark one as active.
+        for widget in QApplication.topLevelWidgets():
+            if widget.isVisible() and isinstance(widget, QDialog):
+                widget.reject()
+                return True
+
+        window = self._main_window(target if target is not None else active)
         handler = getattr(window, "handle_android_back", None)
         if handler is not None:
-            handler()
-            return True
+            return bool(handler())
         return False
+
+    def dispatch_back(self) -> None:
+        """Entry point for the predictive-back callback (Android 13+)."""
+        self._go_back(None)
 
     @staticmethod
     def _top_level(watched: QObject) -> QWidget | None:
@@ -87,7 +109,15 @@ class AndroidNavigationFilter(QObject):
 
 
 def install(app: QApplication) -> AndroidNavigationFilter:
-    """Install the handler on the application; keep the returned object alive."""
+    """Install the key filter and, on Android 13+, the predictive-back callback."""
     handler = AndroidNavigationFilter(app)
     app.installEventFilter(handler)
+    if sys.platform == "android":
+        try:
+            from app.platform.android import back_callback
+
+            handler._native_callback = back_callback.register(handler.dispatch_back)
+        except Exception:  # pragma: no cover - activity/API specific
+            logger.exception("Could not register the Android back callback")
+            handler._native_callback = None
     return handler

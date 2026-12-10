@@ -78,8 +78,11 @@ toggles between the fitted view and a 2× zoom.
 
 The hardware Back key dismisses the open popup or dialog first, then cancels
 the current crop/text/recognition session, and only closes the window from the
-root screen (with the usual unsaved-changes prompt). A hardware MENU key opens
-the **更多** menu.
+root screen (with the usual unsaved-changes prompt). Android 13+ routes the
+back gesture through `OnBackInvokedDispatcher`, so the app registers an
+`OnBackInvokedCallback` and enables `android:enableOnBackInvokedCallback`;
+the Qt key filter remains for hardware keyboards and older releases. A
+hardware MENU key opens the **更多** menu.
 
 ## File access
 
