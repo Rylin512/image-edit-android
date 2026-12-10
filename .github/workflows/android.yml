@@ -99,6 +99,17 @@ jobs:
             -o "$RUNNER_TEMP/shiboken6-6.12.1-cp310-abi3-android_aarch64.whl" \
             "https://download.qt.io/official_releases/QtForPython/shiboken6/shiboken6-6.12.1-6.12.1-cp310-abi3-android_aarch64.whl"
 
+      - name: Pin and patch python-for-android
+        run: |
+          # The Qt bootstrap activity swallows onActivityResult, so Qt's SAF
+          # dialog never receives the picker result. Pin the p4a revision the
+          # deploy tool expects and forward the result to QtActivity.
+          P4A_DIR="$RUNNER_TEMP/python-for-android"
+          git clone -q --branch v2026.05.09 --depth 1 \
+            https://github.com/kivy/python-for-android.git "$P4A_DIR"
+          python android/patch_p4a.py "$P4A_DIR"
+          echo "P4A_SOURCE_DIR=$P4A_DIR" >> "$GITHUB_ENV"
+
       - name: Allow numpy in buildozer requirements
         run: python android/patch_deploy.py
 

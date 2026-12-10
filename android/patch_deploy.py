@@ -24,6 +24,7 @@ means an upgrade changed the tools and this script needs revisiting.
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -84,11 +85,20 @@ def _patch_deploy_tool(site_roots: set[Path]) -> tuple[list[Path], list[Path]]:
             if not permissions_ok and PERMISSIONS_OLD in text:
                 text = text.replace(PERMISSIONS_OLD, PERMISSIONS_NEW)
                 permissions_ok = True
-            settings_ok = True
-            for key, line in (
+            settings = [
                 ("android.add_src", ADD_SRC_LINE),
                 ("android.extra_manifest_application_arguments", EXTRA_MANIFEST_LINE),
-            ):
+            ]
+            p4a_source = os.environ.get("P4A_SOURCE_DIR", "").strip()
+            if p4a_source:
+                settings.append(
+                    (
+                        "p4a.source_dir",
+                        f'        self.set_value("app", "p4a.source_dir", "{p4a_source}")',
+                    )
+                )
+            settings_ok = True
+            for key, line in settings:
                 if key in text:
                     continue
                 if PERMISSIONS_ANCHOR not in text:

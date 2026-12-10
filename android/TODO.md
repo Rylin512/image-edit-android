@@ -31,6 +31,11 @@
     Android 13+ 的预测性返回不经过 `Qt.Key_Back`，所以另加
     `app/platform/android/back_callback.py` 注册 `OnBackInvokedCallback`，并在
     manifest 注入 `android:enableOnBackInvokedCallback="true"`。
+  - **另存为/文件管理器 SAF 卡死**：p4a 的 Qt `PythonActivity.onActivityResult`
+    没有调用 `super`，Qt 的文件对话框永远收不到 SAF 结果，应用卡在模态循环。
+    workflow 现在固定 p4a `v2026.05.09`，用 `android/patch_p4a.py` 注入
+    `super.onActivityResult`，`patch_deploy.py` 通过 `P4A_SOURCE_DIR` 写入
+    `p4a.source_dir`。
   - 本地验证：`321 passed / 11 skipped`，black/ruff 通过；Java 桥接类已用
     SDK 35 的 `android.jar` 通过 `javac` 编译检查。
   - **新 CI 包已构建成功**：run `48480349048`（commit `86bb601`），artifact
@@ -38,8 +43,8 @@
     下载：`gh run download 48480349048 -R Rylin512/image-edit-android -n image-edit-android-debug`
     已校验：`FaceBridge` 在 `classes4.dex`，`libc++_shared.so` 含 `__hash_memory`，
     媒体权限齐全；`private.tar` 内含新的 navigation / face_detection / main_window。
-  - **尚未真机验证**：相册滚动、人脸检测、抠图对齐、WebP 另存为、返回键
-    （adb 已断开，重新连接后先卸载旧包再安装）。
+  - **尚未真机验证**：相册滚动、人脸检测、抠图对齐、WebP/JPEG 另存为、
+    返回键（预测性返回）、菜单键（重新连接后先卸载旧包再安装）。
 - **2026-12-10 傍晚的真机回归结果（本地构建包，全部修复已进 main）：**
   - 已通过：启动、相册缩略图、打开 4096×3072 JPEG（Pillow）、16 位画布、
     自动增强、双击放大/再双击回适应窗口、「更多」菜单与叶子动作（关于对话框）、
@@ -79,10 +84,11 @@
   - 推送后手动触发 `Android APK`，确认新增的 `Patch and sign the APK` 步骤成功
     （patchelf、shim 编译、libc++ 替换、重签名）。
   - 装包回归：启动、相册缩略图、打开大图、自动增强/裁剪、保存到相册、另存为。
-- [ ] **保存/另存为（SAF）**
-  - `file_access.choose_save_target` 仍用 `QFileDialog.getSaveFileName`。
-    Qt 在 Android 上会拉起系统文件选择器；需确认返回 content URI 后能正常写入，
-    以及选择器打开期间 Qt 事件循环是否被阻塞（用 USB 调试测试更方便）。
+- [ ] **保存/另存为（SAF）真机验证**
+  - 已定位并修复根因：p4a 的 `PythonActivity.onActivityResult` 吞掉了 Qt 需要的
+    activity result，SAF 返回后 Qt 对话框不关闭、主界面失去响应。
+  - 待验证：另存为 JPEG / WebP 到 Downloads，文件非 0 字节且能正常打开；
+    文件管理器打开也应恢复正常。
 - [ ] **双指缩放真机验证**（代码已实现 QPinchGesture；adb 只能测双击）。
 - [ ] **onnxruntime 与模型**
   - 当前 APK 没有 onnxruntime，所以即便把 `app/resources/models/*.onnx` 打包进来，
@@ -118,6 +124,10 @@
   MENU 键打开紧凑工具栏的「更多」菜单。Android 13+ 另注册
   `OnBackInvokedCallback`（预测性返回不发送 `Qt.Key_Back`），manifest 打开
   `enableOnBackInvokedCallback`。新增 `tests/test_android_navigation.py`。
+- SAF 另存为卡死：p4a 的 Qt `PythonActivity` 覆盖 `onActivityResult` 时没有调用
+  `super`。workflow 固定 p4a `v2026.05.09` 并用 `android/patch_p4a.py` 补上
+  `super.onActivityResult`；`patch_deploy.py` 写入 `p4a.source_dir`。
+  新增 `tests/test_patch_p4a.py`。
 - 已知缺陷：
   - 以上改动尚未真机验证（用户 adb 已断开）；需要用新 CI 包确认相册滚动、
     人脸框位置、抠图对齐和 WebP 另存为。

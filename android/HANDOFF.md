@@ -84,6 +84,12 @@ Termux 自己的 `logcat` 只能看到 Termux 的日志（Android 按 UID 过滤
    侧持有数组并返回 `float[]`。`android/patch_deploy.py` 会往生成的
    buildozer.spec 注入 `android.add_src`。改这里后先用 SDK 的 `android.jar`
    跑一遍 `javac` 检查桥接类，否则只剩内置检测器兜底。
+9. **SAF 另存为卡死**：p4a 的 Qt `PythonActivity` 覆盖 `onActivityResult` 时
+   **没有调用 `super`**，Qt 的文件对话框永远收不到系统选择器的结果，界面卡在
+   模态循环（真机表现：保存后文件 0 字节，主界面点击无响应）。workflow 固定
+   p4a `v2026.05.09`，用 `android/patch_p4a.py` 注入 `super.onActivityResult`，
+   再通过 `P4A_SOURCE_DIR` 让 `patch_deploy.py` 写入 `p4a.source_dir`。
+   升级 p4a 后先检查这个补丁是否仍匹配。
 
 ## 已验证 / 待验证
 
@@ -94,11 +100,10 @@ Termux 自己的 `logcat` 只能看到 Termux 的日志（Android 按 UID 过滤
   启动、相册缩略图、打开大图（Pillow）、双击放大/回适应窗口、
   「更多」扁平菜单的叶子动作、保存到相册（MediaStore）。
 - 待验证（2026-12-10 夜间修复的新 CI 包）：相册选择器上下滚动、人脸检测框位置、
-  自动抠图预览对齐、WebP 另存为、返回键/菜单键，以及上一轮遗留的双指缩放
-  （adb 难以注入多点触控）、另存为（SAF）、裁剪应用、文字/识别面板。
-  新包：run `48480349048`（commit `86bb601`），artifact
-  `image-edit-android-debug`（306.9 MB，arm64-v8a，debug 签名）；已确认
-  `FaceBridge` 进入 `classes4.dex`。装包前先 `adb uninstall`。
+  自动抠图预览对齐、WebP/JPEG 另存为（SAF）、预测性返回键/菜单键，以及上一轮
+  遗留的双指缩放（adb 难以注入多点触控）、裁剪应用、文字/识别面板。
+  已真机验证过上一包：相册滚动、人脸检测、抠图预览对齐、面板按钮映射。
+  装包前先 `adb uninstall`；新包 run 号见 `TODO.md`。
 - 注意：run `48468611123` 的 artifact 用的是 r28c libc++，启动会闪退，已过时。
 - 已知未完成：onnxruntime（没有它，`.onnx` 模型打包也没用）、RAW、Pillow 专属格式；
   `tests/` 等开发文件仍被打进 APK；每次构建 keystore 不同。

@@ -65,6 +65,10 @@ uses the platform's `android.media.FaceDetector`. A small Java bridge in
 cannot hand the filled `Face[]` array back to Python; `patch_deploy.py` adds
 that source directory to the generated buildozer spec.
 
+The workflow pins python-for-android `v2026.05.09` and patches its Qt
+`PythonActivity` to call `super.onActivityResult`. Without that, p4a swallows
+the SAF picker result and the Qt file dialog never closes.
+
 The Android Qt wheel also ships without the dynamic `imageformats` plugins, so
 JPEG decoding falls back to Pillow inside `formats.load_image`, and gallery
 thumbnails are cached as PNG (Qt's built-in handler).
