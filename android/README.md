@@ -160,12 +160,15 @@ still need one device run once APK packaging resumes.
   `EXT_color_buffer_half_float`. Without it, 16-bit images take the CPU path
   while 8-bit images still use the GPU. `RGBA16F` also has a 10-bit mantissa, so
   16-bit GPU output is not bit-exact with the CPU path.
-- `opencv-contrib` (face detection), `onnxruntime` (matting) and `rawpy` (camera
-  RAW) have no python-for-android recipes, so those features are expected to be
-  unavailable in the APK. Qt's native formats (PNG/JPEG/BMP/WebP/GIF/TIFF/ICO/
-  SVG/TGA/WBMP), the 16-bit PNG/TIFF writers and Pillow's core encoders all
-  work; AVIF, JPEG 2000, HEIF and JPEG XL still need extra native recipes and
-  are tracked in `TODO.md`.
+- Face detection uses the platform `FaceDetector`. `onnxruntime` (u2netp
+  matting) and `rawpy` (camera RAW) have no python-for-android recipes, so
+  those features are expected to be unavailable in the APK. Qt's native
+  formats (PNG/JPEG/BMP/WebP/GIF/TIFF/ICO/SVG/TGA/WBMP), the 16-bit PNG/TIFF
+  writers and Pillow's core encoders all work.
+- HEIF/HEIC/AVIF **decoding** goes through Android's platform `ImageDecoder`
+  (HEIF API 28+, AVIF API 31+) and produces 8-bit pixels. Encoding those
+  formats, plus JPEG 2000 and JPEG XL, still needs native recipes and is
+  tracked in `TODO.md`.
 - When the SAF picker returns a name without a suffix, the bytes are still
   encoded in the format chosen in the dialog, but the provider keeps the name
   the user typed. Saving with an explicit `.png`/`.jpg`/`.webp`/`.tif` suffix is

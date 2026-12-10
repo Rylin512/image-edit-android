@@ -41,6 +41,10 @@
     的 `image/*` 过滤器；`app/platform/android/intents.py` 读取启动/新到
     Intent 的 content URI，`MainWindow.open_shared_image` 复制到缓存后走正常
     打开流程（含未保存提示）。
+  - **HEIF/HEIC/AVIF 打开**：Qt wheel 和 Pillow 都没有这些插件，新增
+    `app/platform/android/image_decoder.py`，用 Android 系统的
+    `ImageDecoder` 解码（HEIF API 28+、AVIF API 31+），再经临时 PNG 载入。
+    结果为 8 位；保存 HEIF/AVIF 仍不支持。
   - **另存为/文件管理器 SAF 卡死**：p4a 的 Qt `PythonActivity.onActivityResult`
     没有调用 `super`，Qt 的文件对话框永远收不到 SAF 结果，应用卡在模态循环。
     workflow 现在固定 p4a `v2026.05.09`，用 `android/patch_p4a.py` 注入
@@ -62,7 +66,7 @@
     新增 p4a `BackPressedListener` / `onBackPressed` 钩子来覆盖这条 ROM。
     新包 run `48567684550` 构建中，待安装验证。
   - **尚未验证（新包）**：返回键、MENU 键、从相册/其他应用分享或「打开方式」
-    进入编辑器、双指缩放、裁剪应用、文字/识别面板。
+    进入编辑器、HEIC/AVIF 打开、双指缩放、裁剪应用、文字/识别面板。
 - **2026-12-10 傍晚的真机回归结果（本地构建包，全部修复已进 main）：**
   - 已通过：启动、相册缩略图、打开 4096×3072 JPEG（Pillow）、16 位画布、
     自动增强、双击放大/再双击回适应窗口、「更多」菜单与叶子动作（关于对话框）、
@@ -153,6 +157,9 @@
   `image/*` 过滤器，新增 `app/platform/android/intents.py` 和
   `MainWindow.open_shared_image`，可从相册/其他应用直接分享进编辑器。
   新增 `tests/test_android_intents.py`。
+- HEIF/HEIC/AVIF：注册 Android `ImageDecoder` 解码器
+  （`app/platform/android/image_decoder.py`），Qt/Pillow 都读不了时由系统解码；
+  8 位输出，保存仍不支持。新增 `tests/test_android_image_decoder.py`。
 - 已知缺陷：
   - 以上改动尚未真机验证（用户 adb 已断开）；需要用新 CI 包确认相册滚动、
     人脸框位置、抠图对齐和 WebP 另存为。

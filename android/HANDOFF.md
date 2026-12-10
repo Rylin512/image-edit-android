@@ -104,6 +104,10 @@ Termux 自己的 `logcat` 只能看到 Termux 的日志（Android 按 UID 过滤
     `NewIntentListener`，把 content URI 交给 `MainWindow.open_shared_image`
     复制到缓存再打开。真机测试时从系统相册点「分享 → Image Edit」或
     「打开方式」即可验证。
+11. **HEIF/AVIF**：Qt wheel 和 Pillow 都不带解码器。`app/platform/android/
+    image_decoder.py` 用系统 `ImageDecoder` 解码 HEIF（API 28+）/AVIF
+    （API 31+），再压缩成临时 PNG 交给 Qt。结果是 8 位；保存 HEIF/AVIF 仍不支持。
+    新增格式时记得按 `sys.platform == "android"` 注册，避免影响桌面端。
 
 ## 已验证 / 待验证
 

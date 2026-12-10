@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import importlib.util
 import logging
+import sys
 from contextlib import suppress
 from dataclasses import dataclass
 from functools import lru_cache
@@ -419,3 +420,20 @@ register_decoder(
         priority=20,
     )
 )
+
+# Android has no Qt HEIF/AVIF plugin, but its platform ImageDecoder handles
+# both. Register it only on Android so the desktop plugin list is unchanged.
+if sys.platform == "android":
+    from app.platform.android import image_decoder
+
+    if image_decoder.available():
+        register_decoder(
+            Decoder(
+                key="android",
+                label="Android 系统解码",
+                suffixes=image_decoder.SUFFIXES,
+                load=image_decoder.load,
+                module="jnius",
+                priority=40,
+            )
+        )
