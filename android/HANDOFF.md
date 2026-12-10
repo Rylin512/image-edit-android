@@ -108,6 +108,13 @@ Termux 自己的 `logcat` 只能看到 Termux 的日志（Android 按 UID 过滤
     image_decoder.py` 用系统 `ImageDecoder` 解码 HEIF（API 28+）/AVIF
     （API 31+），再压缩成临时 PNG 交给 Qt。结果是 8 位；保存 HEIF/AVIF 仍不支持。
     新增格式时记得按 `sys.platform == "android"` 注册，避免影响桌面端。
+12. **系统照片选择器**：相册入口优先用 Android 13+ Photo Picker
+    （`MediaStore.ACTION_PICK_IMAGES`），旧版回退 `ACTION_OPEN_DOCUMENT`，
+    不需要媒体权限；自带网格只在 pyjnius 不可用时兜底。结果通过 p4a
+    `ActivityResultListener` 和嵌套 QEventLoop 返回。
+    **应用内 Java 接口的 pyjnius 代理必须设置 `__javacontext__ = "app"`**，
+    否则报 `interface ... is not visible from class loader`
+    （`back_listener.py`、`intents.py`、`photo_picker.py` 都有这个坑）。
 
 ## 已验证 / 待验证
 

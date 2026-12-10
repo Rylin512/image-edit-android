@@ -84,6 +84,8 @@ def install(handler):
 
     class _NewIntentListener(PythonJavaClass):
         __javainterfaces__ = ["org/kivy/android/PythonActivity$NewIntentListener"]
+        # The interface lives in the APK's classloader, not the boot classpath.
+        __javacontext__ = "app"
 
         def __init__(self, callback) -> None:
             self._callback = callback

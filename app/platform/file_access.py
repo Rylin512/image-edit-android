@@ -122,23 +122,23 @@ def _open_android(parent: QWidget, start_dir: Path, name_filter: str) -> OpenedF
     if storage.available():
         choice = gallery.ask_open_source(parent)
         if choice == gallery.SOURCE_ALBUM:
-            if gallery.ensure_permission(parent):
-                item = gallery.pick_from_album(parent)
-                if item is None:
-                    return None
-                destination = stage_file(item.name)
-                try:
-                    if storage.copy_uri_to_file(item.uri, destination):
-                        return OpenedFile(destination, item.name, uri=item.uri)
-                except Exception:  # pragma: no cover - device specific
-                    logger.exception("Could not copy the gallery photo")
-                QMessageBox.warning(
-                    parent,
-                    "打开失败",
-                    f"无法读取相册里的照片：\n{item.name}",
-                )
+            # pick_from_album uses the permissionless system Photo Picker when
+            # available and only asks for media permission for the grid fallback.
+            item = gallery.pick_from_album(parent)
+            if item is None:
                 return None
-            # Permission denied: fall through to the system file picker.
+            destination = stage_file(item.name)
+            try:
+                if storage.copy_uri_to_file(item.uri, destination):
+                    return OpenedFile(destination, item.name, uri=item.uri)
+            except Exception:  # pragma: no cover - device specific
+                logger.exception("Could not copy the gallery photo")
+            QMessageBox.warning(
+                parent,
+                "打开失败",
+                f"无法读取相册里的照片：\n{item.name}",
+            )
+            return None
         elif choice != gallery.SOURCE_FILES:
             return None
 

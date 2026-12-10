@@ -45,6 +45,14 @@
     `app/platform/android/image_decoder.py`，用 Android 系统的
     `ImageDecoder` 解码（HEIF API 28+、AVIF API 31+），再经临时 PNG 载入。
     结果为 8 位；保存 HEIF/AVIF 仍不支持。
+  - **系统照片选择器**：相册入口优先使用 Android 13+ Photo Picker
+    （`MediaStore.ACTION_PICK_IMAGES`），旧版回退 `ACTION_OPEN_DOCUMENT`，
+    不再强制申请 `READ_MEDIA_IMAGES`；自带网格保留为 pyjnius 不可用时的兜底。
+    结果通过 p4a `ActivityResultListener` 返回。
+  - **代理类加载器**：p4a 的 `BackPressedListener` / `NewIntentListener` /
+    `ActivityResultListener` 是应用内接口，pyjnius 代理必须设置
+    `__javacontext__ = "app"`，否则启动时报
+    `interface ... is not visible from class loader`。
   - **另存为/文件管理器 SAF 卡死**：p4a 的 Qt `PythonActivity.onActivityResult`
     没有调用 `super`，Qt 的文件对话框永远收不到 SAF 结果，应用卡在模态循环。
     workflow 现在固定 p4a `v2026.05.09`，用 `android/patch_p4a.py` 注入
@@ -73,7 +81,7 @@
     `classes4.dex` 含 `FaceBridge`；`private.tar` 含
     intents/image_decoder/back_listener/navigation；libc++ 含 `__hash_memory`；
     debug 签名正常。
-  - **尚未真机验证（新包 `537dec4`）**：返回键、MENU 键、从相册/其他应用
+  - **尚未真机验证（新包）**：返回键、MENU 键、系统照片选择器、从其他应用
     分享或「打开方式」进入编辑器、HEIC/AVIF 打开、双指缩放、裁剪应用、
     文字/识别面板。
 - **2026-12-10 傍晚的真机回归结果（本地构建包，全部修复已进 main）：**
@@ -169,6 +177,11 @@
 - HEIF/HEIC/AVIF：注册 Android `ImageDecoder` 解码器
   （`app/platform/android/image_decoder.py`），Qt/Pillow 都读不了时由系统解码；
   8 位输出，保存仍不支持。新增 `tests/test_android_image_decoder.py`。
+- 原生照片选择器：相册入口优先走 `MediaStore.ACTION_PICK_IMAGES`（API 33+）
+  或 `ACTION_OPEN_DOCUMENT`（旧版），免权限；结果经 p4a
+  `ActivityResultListener` 返回。自带网格保留兜底。应用内接口的 pyjnius 代理
+  使用 `__javacontext__="app"`，修复类加载器不可见的问题。新增
+  `tests/test_android_photo_picker.py`。
 - 已知缺陷：
   - 以上改动尚未真机验证（用户 adb 已断开）；需要用新 CI 包确认相册滚动、
     人脸框位置、抠图对齐和 WebP 另存为。

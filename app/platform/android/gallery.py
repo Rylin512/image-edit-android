@@ -86,6 +86,24 @@ def _wait_for_permission(timeout: float = 25.0) -> bool:
 
 
 def pick_from_album(parent: QWidget) -> storage.MediaItem | None:
+    # Android 13+ has a permissionless system Photo Picker; prefer it over the
+    # in-app grid. The grid remains as a fallback when pyjnius is unavailable.
+    from app.platform.android import photo_picker
+
+    if photo_picker.available():
+        uri = photo_picker.pick()
+        if not uri:
+            return None
+        name = ""
+        try:
+            name = storage.display_name_for_uri(uri)
+        except Exception:  # pragma: no cover - provider specific
+            logger.debug("Could not query the picked image name", exc_info=True)
+        return storage.MediaItem(uri=uri, name=name or "photo")
+
+    if not ensure_permission(parent):
+        return None
+
     try:
         items = storage.query_images()
     except Exception:  # pragma: no cover - device specific

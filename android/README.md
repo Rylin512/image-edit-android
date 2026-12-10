@@ -95,9 +95,11 @@ for hardware keyboards and older releases. A hardware MENU key opens the
 `app/platform/file_access.py` is the single entry point; desktop keeps its
 native dialogs while Android uses:
 
-- **Open from album** — `READ_MEDIA_IMAGES` is requested, then a thumbnail grid
-  is built from `MediaStore.Images`. The selected content URI is copied into the
-  app cache before the normal decoder runs.
+- **Open from album** — Android 13+ uses the system Photo Picker
+  (`ACTION_PICK_IMAGES`); older releases fall back to `ACTION_OPEN_DOCUMENT`.
+  Neither needs a storage permission. The built-in thumbnail grid remains as a
+  fallback when pyjnius is unavailable. The selected content URI is copied into
+  the app cache before the normal decoder runs.
 - **Open from file manager** — the system picker; a returned `content://` URI is
   copied into the cache through `ContentResolver` (with a `QFile` fallback).
 - **Save / Save As** — the system create-document picker. The image is encoded

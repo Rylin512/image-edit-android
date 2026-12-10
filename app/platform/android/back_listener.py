@@ -22,6 +22,8 @@ logger = logging.getLogger(__name__)
 
 class _BackPressedListener(PythonJavaClass):
     __javainterfaces__ = ["org/kivy/android/PythonActivity$BackPressedListener"]
+    # The interface lives in the APK's classloader, not the boot classpath.
+    __javacontext__ = "app"
 
     def __init__(self, handler) -> None:
         self._handler = handler
