@@ -117,7 +117,8 @@ native dialogs while Android uses:
 - **Share / open with** — the activity declares `ACTION_VIEW` and `ACTION_SEND`
   filters for `image/*`; a shared content URI is copied into the cache and
   opened through the normal document path, including the unsaved-changes
-  prompt.
+  prompt. A **分享图片…** menu action works in the other direction: it publishes
+  an encoded copy through MediaStore and opens the system share chooser.
 
 JNI lives in `app/platform/android/` and is imported lazily; without pyjnius the
 UI falls back to the system pickers.

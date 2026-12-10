@@ -119,6 +119,10 @@ Termux 自己的 `logcat` 只能看到 Termux 的日志（Android 按 UID 过滤
     Python handler；`storage.activity()` 返回的是 `android.app.Activity` 代理，
     访问 `PythonActivity` 的实例方法（`registerNewIntentListener`、
     `registerActivityResultListener`）要用 `PythonActivity.mActivity`。
+13. **系统分享面板**：Android 菜单「分享图片…」把当前图编码到缓存，经
+    `storage.save_to_album` 插入 `Pictures/ImageEdit` 得到 MediaStore URI，
+    再用 `ACTION_SEND` + `FLAG_GRANT_READ_URI_PERMISSION` 打开系统分享选择器
+    （`app/platform/android/share.py`）。分享会留下一个相册副本。
 
 ## 已验证 / 待验证
 

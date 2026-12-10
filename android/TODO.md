@@ -49,6 +49,8 @@
     （`MediaStore.ACTION_PICK_IMAGES`），旧版回退 `ACTION_OPEN_DOCUMENT`，
     不再强制申请 `READ_MEDIA_IMAGES`；自带网格保留为 pyjnius 不可用时的兜底。
     结果通过 p4a `ActivityResultListener` 返回。
+  - **系统分享面板**：Android 端「分享图片…」把当前图编码后经 MediaStore
+    发布，再 `ACTION_SEND` 打开系统分享选择器（`app/platform/android/share.py`）。
   - **代理类加载器与回调线程**：p4a 的 `BackPressedListener` /
     `NewIntentListener` / `ActivityResultListener` 是应用内接口，pyjnius 代理
     必须设置 `__javacontext__ = "app"`，否则启动时报
@@ -96,9 +98,9 @@
       （日志 `image-edit-share-*`）。
     - 返回键在只打了 p4a onKeyDown 补丁、监听器尚未注册时会直接退出
       （不再弹 p4a 的 toast），说明按键拦截已解除。
-  - **尚未真机验证（新包 `4aa00d9`）**：返回键的会话取消/主界面关闭（监听器已修
-    类加载器）、系统照片选择器、运行中收到新分享 Intent、双指缩放、裁剪应用、
-    文字/识别面板。
+  - **尚未真机验证（回调修复新包）**：返回键的会话取消/主界面关闭（直接回调 +
+    `PythonActivity.mActivity`）、系统照片选择器、运行中收到新分享 Intent、
+    系统分享面板、双指缩放、裁剪应用、文字/识别面板。
 - **2026-12-10 傍晚的真机回归结果（本地构建包，全部修复已进 main）：**
   - 已通过：启动、相册缩略图、打开 4096×3072 JPEG（Pillow）、16 位画布、
     自动增强、双击放大/再双击回适应窗口、「更多」菜单与叶子动作（关于对话框）、
@@ -197,6 +199,9 @@
   `ActivityResultListener` 返回。自带网格保留兜底。应用内接口的 pyjnius 代理
   使用 `__javacontext__="app"`，修复类加载器不可见的问题。新增
   `tests/test_android_photo_picker.py`。
+- 系统分享面板：Android 菜单新增「分享图片…」，编码到缓存后经 MediaStore
+  发布，再用 `ACTION_SEND` 拉起系统分享选择器；新增
+  `tests/test_android_share.py`。
 - 已知缺陷：
   - 以上改动尚未真机验证（用户 adb 已断开）；需要用新 CI 包确认相册滚动、
     人脸框位置、抠图对齐和 WebP 另存为。

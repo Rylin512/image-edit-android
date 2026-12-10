@@ -233,6 +233,30 @@ class MainWindow(RecognitionMixin, QMainWindow):
         self.statusBar().showMessage(f"已打开 {shown}", 5000)
         return True
 
+    def share_image(self) -> None:
+        """Send the current image through the Android system share sheet."""
+        if self._document.is_empty:
+            self.statusBar().showMessage("请先打开一张图片", 3000)
+            return
+        from app.platform.android import share
+
+        transparent = self._document.has_transparency
+        suffix = ".png" if transparent else ".jpg"
+        mime_type = "image/png" if transparent else "image/jpeg"
+        name = f"ImageEdit-{int(time.time())}{suffix}"
+        staging = file_access.stage_file(name, prefix="image-edit-share-out-").with_suffix(suffix)
+        try:
+            quality = None if transparent else 92
+            if not self._document.save(staging, quality=quality, update_state=False):
+                QMessageBox.warning(self, "分享失败", "无法生成分享用的图片。")
+                return
+            if not share.share_file(staging, name, mime_type):
+                QMessageBox.warning(self, "分享失败", "无法打开系统分享面板。")
+                return
+            self.statusBar().showMessage("已打开系统分享面板", 4000)
+        finally:
+            shutil.rmtree(staging.parent, ignore_errors=True)
+
     def open_shared_image(self, uri: str) -> None:
         """Open an image handed over by another Android app (share/open-with)."""
         from app.platform.android import storage
@@ -505,6 +529,12 @@ class MainWindow(RecognitionMixin, QMainWindow):
                 "保存到相册",
                 slot=self.save_to_album,
                 status_tip="把当前图片写入系统相册（Pictures/ImageEdit）",
+            )
+            registry.create(
+                "file.share",
+                "分享图片…",
+                slot=self.share_image,
+                status_tip="通过系统分享面板发送当前图片",
             )
         registry.create(
             "file.exit",
@@ -936,6 +966,7 @@ class MainWindow(RecognitionMixin, QMainWindow):
             "file.open",
             "file.save",
             "file.save_album",
+            "file.share",
             "file.save_as",
             "file.export_size",
             "file.compress",
@@ -1674,6 +1705,7 @@ class MainWindow(RecognitionMixin, QMainWindow):
             self._actions.action(key).setEnabled(has_image)
         if self._profile.is_android:
             self._actions.action("file.save_album").setEnabled(has_image)
+            self._actions.action("file.share").setEnabled(has_image)
         if self._crop_menu_button is not None:
             self._crop_menu_button.setEnabled(has_image)
 
